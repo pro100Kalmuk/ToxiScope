@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>ToxiScope — Telegram Conversation Analyzer</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <section id="auth-screen" class="auth-screen" aria-labelledby="auth-title">
+    <div class="auth-card">
+      <a class="brand auth-brand" href="/" aria-label="ToxiScope">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span class="brand-name">ToxiScope<span>.</span></span>
+      </a>
+      <div class="eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</div>
+      <h1 id="auth-title">Войдите в ToxiScope</h1>
+      <p id="auth-description">Ваши анализы доступны только после входа в аккаунт.</p>
+      <div class="auth-mode-switch" role="group" aria-label="Действие с аккаунтом">
+        <button id="login-mode" class="auth-mode active" type="button" aria-pressed="true">Войти</button>
+        <button id="register-mode" class="auth-mode" type="button" aria-pressed="false">Создать аккаунт</button>
+      </div>
+      <form id="auth-form">
+        <label for="auth-username">Имя пользователя</label>
+        <input id="auth-username" name="username" type="text" minlength="3" maxlength="32"
+               list="remembered-accounts" pattern="[A-Za-z0-9_\-]{3,32}"
+               autocomplete="username" required>
+        <datalist id="remembered-accounts"></datalist>
+        <label for="auth-password">Пароль</label>
+        <div class="auth-password-field">
+          <input id="auth-password" name="password" type="password" minlength="12" maxlength="128"
+                 autocomplete="current-password" required>
+          <button id="password-visibility-toggle" class="password-visibility-toggle"
+                  type="button" aria-label="Показать пароль" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"
+                    stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+              <circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.7"/>
+              <path class="eye-slash" d="m4 4 16 16" stroke="currentColor" stroke-width="1.7"/>
+            </svg>
+          </button>
+        </div>
+        <p id="password-hint" class="auth-hint hidden">Не менее 12 символов.</p>
+        <button id="auth-submit" class="primary-button auth-submit" type="submit">Войти</button>
+      </form>
+      <div id="auth-message" class="auth-message" role="alert" aria-live="polite"></div>
+      <p class="auth-privacy">Имена аккаунтов подсказываются на этом устройстве. Пароль можно сохранить в менеджере браузера; приложение его не записывает.</p>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="ToxiScope, home">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span class="brand-name">ToxiScope<span>.</span></span>
+      </a>
+      <div class="sidebar-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+      <nav class="sidebar-nav" aria-label="Основная навигация">
+        <a class="nav-item active" href="#overview" data-section="overview" aria-label="Обзор" title="Обзор" aria-current="location">
+          <span class="nav-icon" aria-hidden="true">⌂</span>
+          <span class="nav-label">Обзор</span>
+        </a>
+        <a class="nav-item" href="#new-analysis" data-section="new-analysis" aria-label="Новый анализ" title="Новый анализ">
+          <span class="nav-icon" aria-hidden="true">＋</span>
+          <span class="nav-label">Новый анализ</span>
+        </a>
+        <a class="nav-item is-disabled" href="#results-section" data-section="results-section" aria-label="Результаты" title="Результаты" aria-disabled="true" tabindex="-1">
+          <span class="nav-icon" aria-hidden="true">▤</span>
+          <span class="nav-label">Результаты</span>
+        </a>
+        <a class="nav-item" href="#model-section" data-section="model-section" aria-label="Модель" title="Модель">
+          <span class="nav-icon" aria-hidden="true">◎</span>
+          <span class="nav-label">Модель</span>
+        </a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="privacy-mark"><span></span> Локальная обработка</div>
+        <p>Ваши переписки не покидают этот компьютер.</p>
+        <div class="sidebar-version">Аналитика коммуникаций</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumb">Инструменты <span>/</span> Анализ переписки</div>
+        <div class="topbar-right">
+          <div class="model-badge"><span class="status-dot"></span><span id="model-name">Проверка модели…</span></div>
+          <span id="account-name" class="account-name"></span>
+          <button id="manage-users-button" class="logout-button hidden" type="button">Аккаунты</button>
+          <button id="logout-button" class="logout-button" type="button">Выйти</button>
+        </div>
+      </header>
+
+      <section id="admin-users-section" class="admin-users-panel hidden" aria-labelledby="admin-users-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="admin-users-title">Управление аккаунтами</h2>
+            <p>Удаление аккаунта отзывает его сессии и удаляет сохранённые в памяти результаты анализов.</p>
+          </div>
+          <button id="close-users-button" class="logout-button" type="button">Закрыть</button>
+        </div>
+        <div id="admin-users-list" class="admin-users-list" aria-live="polite"></div>
+      </section>
+
+      <section id="overview" class="page-heading">
+        <div>
+          <div class="eyebrow">АНАЛИТИКА TELEGRAM</div>
+          <h1>Понимайте тон<br class="mobile-break"> переписки.</h1>
+          <p>Находите токсичные сообщения, угрозы и конфликты — в одном понятном отчёте.</p>
+        </div>
+        <div class="heading-decoration" aria-hidden="true">
+          <div class="decoration-orbit orbit-one"></div>
+          <div class="decoration-orbit orbit-two"></div>
+          <div class="decoration-core">T</div>
+          <span class="spark spark-one">✳</span>
+          <span class="spark spark-two">✳</span>
+        </div>
+      </section>
+
+      <section id="new-analysis" class="upload-card" aria-labelledby="upload-title">
+        <div class="section-title-row">
+          <div>
+            <div class="step-label"><span>01</span> НОВЫЙ АНАЛИЗ</div>
+            <h2 id="upload-title">Загрузите экспорт чата</h2>
+          </div>
+          <span class="format-note">HTML или JSON <span>·</span> до 50 МБ</span>
+        </div>
+        <label id="drop-zone" class="drop-zone" for="file-input">
+          <input id="file-input" type="file" accept=".html,.json,text/html,application/json">
+          <span class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="drop-title">Перетащите файл сюда</span>
+          <span class="drop-subtitle">или <span class="browse-link">выберите на компьютере</span></span>
+          <span id="selected-file" class="selected-file"></span>
+        </label>
+        <div class="upload-actions">
+          <div class="privacy-hint"><span class="lock-icon" aria-hidden="true">▣</span> Файл обрабатывается локально и удаляется после анализа</div>
+          <button id="analyze-button" class="primary-button" type="button" disabled>
+            <span>Начать анализ</span><span aria-hidden="true">↗</span>
+          </button>
+        </div>
+        <div id="job-status" class="job-status" role="status" aria-live="polite"></div>
+      </section>
+
+      <section id="model-section" class="model-section" aria-labelledby="model-section-title">
+        <div class="step-label">МОДЕЛЬ АНАЛИЗА</div>
+        <div class="model-section-content">
+          <div class="model-section-icon" aria-hidden="true">◎</div>
+          <div>
+            <h2 id="model-section-title">Локальная модель анализа</h2>
+            <p><strong id="model-section-name">Проверка модели…</strong> анализирует текст на этом компьютере. Сообщения не отправляются во внешние AI-сервисы.</p>
+          </div>
+          <span class="model-local-badge"><span class="status-dot"></span> Работает локально</span>
+        </div>
+      </section>
+
+      <section id="results-section" class="results-section hidden" aria-live="polite">
+        <div class="results-heading">
+          <div>
+            <div class="step-label"><span>02</span> РЕЗУЛЬТАТЫ</div>
+            <h2>Сводка переписки</h2>
+            <p id="result-caption" class="result-caption"></p>
+          </div>
+          <div class="export-actions">
+            <button id="export-csv" class="secondary-button" type="button">Скачать CSV <span>↓</span></button>
+            <button id="export-json" class="secondary-button" type="button">Экспорт JSON <span>↓</span></button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <article class="stat-card">
+            <div class="stat-label">СООБЩЕНИЙ ПРОВЕРЕНО <span class="stat-icon icon-lilac">↗</span></div>
+            <div id="stat-total" class="stat-value">—</div>
+            <div class="stat-foot">Сообщений с текстом</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">НАЙДЕНО ТОКСИЧНЫХ <span class="stat-icon icon-peach">!</span></div>
+            <div id="stat-toxic" class="stat-value">—</div>
+            <div id="stat-toxic-share" class="stat-foot">—</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">СРЕДНЯЯ УВЕРЕННОСТЬ <span class="stat-icon icon-mint">◎</span></div>
+            <div id="stat-confidence" class="stat-value">—</div>
+            <div class="stat-foot">По результатам классификации</div>
+          </article>
+          <article class="stat-card">
+            <div class="stat-label">ВРЕМЯ АНАЛИЗА <span class="stat-icon icon-blue">◷</span></div>
+            <div id="stat-time" class="stat-value">—</div>
+            <div class="stat-foot">Модель: <span id="result-model">—</span></div>
+          </article>
+        </div>
+
+        <div class="insights-grid">
+          <article class="panel category-panel">
+            <div class="panel-heading">
+              <div><h3>Категории сообщений</h3><p>Распределение найденных классов</p></div>
+              <span class="panel-kicker">КЛАССЫ</span>
+            </div>
+            <div id="category-chart" class="category-chart"></div>
+          </article>
+          <article class="panel note-panel">
+            <div class="note-icon" aria-hidden="true">✳</div>
+            <div class="step-label">КАК ЧИТАТЬ РЕЗУЛЬТАТЫ</div>
+            <h3>Это подсказка,<br>а не вердикт.</h3>
+            <p>Модель оценивает формулировки автоматически. Ирония, контекст и отношения собеседников могут влиять на результат.</p>
+            <div class="note-divider"></div>
+            <div class="note-model"><span class="status-dot"></span> Работает локальная модель токсичности</div>
+          </article>
+          <article class="panel destructive-panel">
+            <div class="panel-heading">
+              <div><h3>Доля деструктивного контента</h3><p>Классификация сообщений моделью</p></div>
+              <span class="panel-kicker">ДОЛЯ</span>
+            </div>
+            <div id="destructive-chart" class="destructive-chart" role="img"
+                 aria-label="Доля деструктивных сообщений — данных пока нет">
+              <div class="destructive-chart-center">
+                <strong id="destructive-percentage">—%</strong>
+                <span>сообщений</span>
+              </div>
+            </div>
+            <p id="destructive-count" class="destructive-count">Дождитесь результатов анализа</p>
+            <p class="chart-disclaimer">Доля сообщений, которым модель присвоила деструктивный класс; это не вероятность правильности модели.</p>
+          </article>
+        </div>
+
+        <article class="panel messages-panel">
+          <div class="messages-header">
+            <div><h3>Сообщения</h3><p id="messages-count">Результаты анализа</p></div>
+            <div class="table-controls">
+              <label class="search-box">
+                <span aria-hidden="true">⌕</span>
+                <input id="search-input" type="search" placeholder="Поиск по тексту">
+              </label>
+              <select id="category-filter" aria-label="Фильтр по категории">
+                <option value="">Все категории</option>
+              </select>
+            </div>
+          </div>
+          <div class="message-filters">
+            <label>
+              <span>Участник</span>
+              <select id="sender-filter" aria-label="Фильтр по участнику">
+                <option value="">Все участники</option>
+              </select>
+            </label>
+            <label>
+              <span>С даты</span>
+              <input id="date-from-filter" type="date" aria-label="Начальная дата">
+            </label>
+            <label>
+              <span>По дату</span>
+              <input id="date-to-filter" type="date" aria-label="Конечная дата">
+            </label>
+            <button id="reset-filters" class="reset-filters-button" type="button">Сбросить фильтры</button>
+          </div>
+          <div class="confidence-filter">
+            <label for="confidence-filter">
+              <span>Минимальная уверенность</span>
+              <output id="confidence-value" for="confidence-filter">0%</output>
+            </label>
+            <input id="confidence-filter" type="range" min="0" max="100" step="5" value="0">
+            <span class="confidence-hint">Порог влияет только на отображение; экспорт содержит все результаты.</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>СООБЩЕНИЕ</th><th>АВТОР</th><th>КАТЕГОРИЯ</th><th>УВЕРЕННОСТЬ</th></tr></thead>
+              <tbody id="messages-body"></tbody>
+            </table>
+            <div id="empty-results" class="empty-state hidden">Ничего не найдено. Измените поиск или фильтр.</div>
+          </div>
+          <div class="table-footer">
+            <span id="page-label">Страница 1</span>
+            <div class="pagination">
+              <button id="previous-page" type="button" aria-label="Предыдущая страница">←</button>
+              <button id="next-page" type="button" aria-label="Следующая страница">→</button>
+            </div>
+          </div>
+        </article>
+        <footer class="page-footer"><span>Обработано локально</span><span>·</span><span>Результаты не заменяют экспертную оценку</span></footer>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="alert"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
