@@ -1,0 +1,20 @@
+{
+  "measured_at": "2026-11-12T10:07:32.953554+03:00",
+  "method": "in-process FastAPI TestClient; POST event then confirm in GET queue",
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10"
+  },
+  "sample_count": 30,
+  "latency_ms": {
+    "p50": 17.536,
+    "p95_nearest_rank": 24.851,
+    "max": 29.351
+  },
+  "target_p95_ms": 60000,
+  "target_met_in_this_test": true,
+  "limitations": [
+    "Measures local in-process API latency, not Telegram delivery or browser rendering.",
+    "Does not measure classification latency or model quality."
+  ]
+}

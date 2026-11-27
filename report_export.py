@@ -7,6 +7,8 @@ from html import escape as html_escape
 
 import numpy as np
 
+from toxicity_taxonomy import NON_TOXIC_LABEL
+
 try:
     from openpyxl import Workbook
 except ImportError:
@@ -45,6 +47,43 @@ class ReportExporter:
         self.analyser = analyser
         self.confidence_threshold = confidence_threshold
 
+    def _classification_for(self, index):
+        classifications = getattr(self.analyser, 'classifications', [])
+        if index < len(classifications):
+            return classifications[index]
+
+        prediction = self.analyser.preds[index]
+        probabilities = self.analyser.probas[index]
+        labels = self.analyser.model.labels
+        try:
+            confidence = float(probabilities[labels.index(prediction)])
+        except ValueError:
+            confidence = float(np.max(probabilities))
+        category_matches = (
+            []
+            if prediction == NON_TOXIC_LABEL
+            else [{
+                'label': prediction,
+                'probability': confidence,
+                'threshold': None,
+                'source': 'model',
+                'threshold_status': 'legacy_single_label'
+            }]
+        )
+        return {
+            'prediction': prediction,
+            'confidence': confidence,
+            'is_toxic': prediction != NON_TOXIC_LABEL,
+            'category_matches': category_matches
+        }
+
+    def _effective_prediction(self, classification):
+        return (
+            classification['prediction']
+            if classification['confidence'] >= self.confidence_threshold
+            else NON_TOXIC_LABEL
+        )
+
     def export(self, path):
         exporters = {
             '.json': self.export_json,
@@ -72,18 +111,15 @@ class ReportExporter:
                 "timestamp": message.get('timestamp', '')
             }
             if i < len(self.analyser.preds) and i < len(self.analyser.probas):
-                probabilities = self.analyser.probas[i]
-                confidence = float(np.max(probabilities))
-                item["predicted"] = self.analyser.preds[i]
-                item["effective"] = (
-                    self.analyser.preds[i]
-                    if confidence >= self.confidence_threshold
-                    else "Не токсичность"
-                )
-                item["confidence"] = confidence
+                classification = self._classification_for(i)
+                item["predicted"] = classification['prediction']
+                item["effective"] = self._effective_prediction(classification)
+                item["confidence"] = classification['confidence']
+                item["is_toxic"] = classification['is_toxic']
+                item["category_matches"] = classification['category_matches']
                 item["probs"] = {
                     self.analyser.model.labels[j]: float(probability)
-                    for j, probability in enumerate(probabilities)
+                    for j, probability in enumerate(self.analyser.probas[i])
                 }
             if i < len(self.analyser.sentiments):
                 item["sentiment"] = self.analyser.sentiments[i]['sentiment']
@@ -104,12 +140,13 @@ class ReportExporter:
                 spreadsheet_safe_value(message.get('timestamp'))
             ]
             if index < len(self.analyser.preds) and index < len(self.analyser.probas):
+                classification = self._classification_for(index)
                 probabilities = self.analyser.probas[index]
-                confidence = float(np.max(probabilities))
-                effective = (
-                    self.analyser.preds[index]
-                    if confidence >= self.confidence_threshold
-                    else 'Не токсичность'
+                confidence = classification['confidence']
+                effective = self._effective_prediction(classification)
+                matched_categories = '; '.join(
+                    match['label']
+                    for match in classification['category_matches']
                 )
                 sentiment = (
                     self.analyser.sentiments[index]['sentiment']
@@ -120,22 +157,25 @@ class ReportExporter:
                     if index < len(self.analyser.sentiments) else 0
                 )
                 row.extend([
-                    self.analyser.preds[index],
+                    classification['prediction'],
                     effective,
+                    classification['is_toxic'],
+                    spreadsheet_safe_value(matched_categories),
                     confidence,
                     sentiment,
                     sentiment_confidence
                 ])
                 row.extend(float(probability) for probability in probabilities)
             else:
-                row.extend(["", "", "", "", ""])
+                row.extend(["", "", "", "", "", "", ""])
                 row.extend([0] * len(labels))
             yield row
 
     def export_csv(self, path):
         headers = [
             "Sender", "Text", "Timestamp", "Predicted", "Effective",
-            "Confidence", "Sentiment", "SentimentConfidence"
+            "IsToxic", "MatchedCategories", "Confidence", "Sentiment",
+            "SentimentConfidence"
         ] + self.analyser.model.labels
         with open(path, 'w', newline='', encoding='utf-8') as output_file:
             writer = csv.writer(output_file)
@@ -152,7 +192,8 @@ class ReportExporter:
         worksheet.title = "Анализ токсичности"
         worksheet.append([
             "Sender", "Text", "Timestamp", "Predicted", "Effective",
-            "Confidence", "Sentiment", "SentimentConfidence"
+            "IsToxic", "MatchedCategories", "Confidence", "Sentiment",
+            "SentimentConfidence"
         ] + self.analyser.model.labels)
         for row in self._spreadsheet_rows():
             worksheet.append(row)
@@ -190,17 +231,19 @@ class ReportExporter:
             <th>Время</th>
             <th>Предсказанный класс</th>
             <th>Эффективный класс</th>
+            <th>Дополнительные категории</th>
             <th>Уверенность</th>
             <th>Тональность</th>
         </tr>
 """
         for index, message in enumerate(self.analyser.messages):
             if index < len(self.analyser.preds) and index < len(self.analyser.probas):
-                confidence = float(np.max(self.analyser.probas[index]))
-                effective = (
-                    self.analyser.preds[index]
-                    if confidence >= self.confidence_threshold
-                    else "Не токсичность"
+                classification = self._classification_for(index)
+                confidence = classification['confidence']
+                effective = self._effective_prediction(classification)
+                matched_categories = ', '.join(
+                    match['label']
+                    for match in classification['category_matches']
                 )
                 sentiment = (
                     self.analyser.sentiments[index]['sentiment']
@@ -210,15 +253,16 @@ class ReportExporter:
                     'позитивный': 'positive',
                     'негативный': 'negative'
                 }.get(sentiment, 'neutral')
-                row_class = "toxic" if effective != "Не токсичность" else ""
+                row_class = "toxic" if classification['is_toxic'] else ""
                 html += f"""
         <tr class="{row_class}">
             <td>{index + 1}</td>
             <td>{html_escape(str(message.get('sender') or ''))}</td>
             <td>{html_escape(str(message.get('text') or ''))}</td>
             <td>{html_escape(str(message.get('timestamp') or ''))}</td>
-            <td>{html_escape(str(self.analyser.preds[index]))}</td>
+            <td>{html_escape(str(classification['prediction']))}</td>
             <td>{html_escape(str(effective))}</td>
+            <td>{html_escape(matched_categories)}</td>
             <td>{confidence:.3f}</td>
             <td class="{sentiment_class}">{html_escape(str(sentiment))}</td>
         </tr>"""
@@ -229,7 +273,7 @@ class ReportExporter:
             <td>{html_escape(str(message.get('sender') or ''))}</td>
             <td>{html_escape(str(message.get('text') or ''))}</td>
             <td>{html_escape(str(message.get('timestamp') or ''))}</td>
-            <td colspan="4">Нет данных</td>
+            <td colspan="5">Нет данных</td>
         </tr>"""
         html += """
     </table>
@@ -300,15 +344,16 @@ class ReportExporter:
 
         data = [[
             "#", "Отправитель", "Текст", "Класс", "Эфф. класс",
-            "Уверенность", "Тональность"
+            "Доп. категории", "Уверенность", "Тональность"
         ]]
         for index, message in enumerate(self.analyser.messages):
             if index < len(self.analyser.preds) and index < len(self.analyser.probas):
-                confidence = float(np.max(self.analyser.probas[index]))
-                effective = (
-                    self.analyser.preds[index]
-                    if confidence >= self.confidence_threshold
-                    else "Не токсичность"
+                classification = self._classification_for(index)
+                confidence = classification['confidence']
+                effective = self._effective_prediction(classification)
+                matched_categories = ', '.join(
+                    match['label']
+                    for match in classification['category_matches']
                 )
                 sentiment = (
                     self.analyser.sentiments[index]['sentiment']
@@ -320,8 +365,9 @@ class ReportExporter:
                     str(index + 1),
                     Paragraph(html_escape(str(message.get('sender') or '')), styles['Russian']),
                     Paragraph(html_escape(text), styles['Russian']),
-                    self.analyser.preds[index],
+                    classification['prediction'],
                     effective,
+                    Paragraph(html_escape(matched_categories), styles['Russian']),
                     f"{confidence:.3f}",
                     sentiment
                 ]
@@ -330,7 +376,7 @@ class ReportExporter:
                     str(index + 1),
                     Paragraph(html_escape(str(message.get('sender') or '')), styles['Russian']),
                     Paragraph(html_escape(str(message.get('text') or '')), styles['Russian']),
-                    "Нет данных", "", "", ""
+                    "Нет данных", "", "", "", ""
                 ]
             data.append(row)
 
@@ -349,7 +395,7 @@ class ReportExporter:
             ('BOX', (0, 0), (-1, -1), 0.5, colors.black)
         ])
         for row_index in range(1, len(data)):
-            if data[row_index][4] and data[row_index][4] != "Не токсичность":
+            if data[row_index][3] and data[row_index][3] != NON_TOXIC_LABEL:
                 style.add(
                     'BACKGROUND',
                     (0, row_index),

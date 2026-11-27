@@ -6,7 +6,8 @@ from datetime import datetime
 from expanded_model import ExpandedToxicClassifier   # <-- остаётся без изменений
 from report_export import spreadsheet_safe_value
 from sentiment_analyzer import SentimentAnalyzer
-from parse import parse
+from parse import parse_with_stats
+from toxicity_taxonomy import NON_TOXIC_LABEL
 
 class Analyser:
     def __init__(self, cache_dir, device=None, sentiment_threshold=0.6):
@@ -23,22 +24,28 @@ class Analyser:
         self.messages = []
         self.preds = []
         self.probas = []
+        self.classifications = []
         self.sentiments = []
         self.analysis_stats = {}
-        self.batch_size = 16
+        self.parsing_stats = {}
+        self.batch_size = 8
         self.last_analysis_time = None
         self.sentiment_threshold = sentiment_threshold
 
-    def explore(self, path, batch_size=16):
+    def explore(self, path, batch_size=8):
         start_time = time.time()
         self.batch_size = batch_size
         try:
             self._reset_data()
             logging.info(f"Начало анализа чата из: {path}")
             logging.info(f"Устройство: {self.device}, Размер батча: {batch_size}")
-            self.messages = parse(path)
+            self.messages, self.parsing_stats = parse_with_stats(path)
             if not self.messages:
                 logging.warning("Не найдено сообщений для анализа")
+                self._collect_analysis_stats(
+                    start_time,
+                    error=self._empty_export_error()
+                )
                 return False
             logging.info(f"Парсинг завершен. Найдено сообщений: {len(self.messages)}")
             classification_success = self._classify_messages()
@@ -67,12 +74,60 @@ class Analyser:
             self._collect_analysis_stats(start_time, error=str(e))
             return False
 
+    def _empty_export_error(self):
+        issues = self.parsing_stats.get('issues', [])
+        first_error = next(
+            (issue for issue in issues if issue.get('severity') != 'warning'),
+            None
+        )
+        first_issue = first_error or next(
+            (issue for issue in issues if issue.get('severity') == 'warning'),
+            None
+        )
+        if first_issue:
+            filename = first_issue.get('file')
+            prefix = f'{filename}: ' if filename else ''
+            return (
+                'Не найдено пригодных для анализа сообщений. '
+                f'{prefix}{first_issue.get("detail", "Проверьте формат файла.")}'
+            )
+        return (
+            'Не найдено пригодных для анализа сообщений. '
+            'Проверьте, что файл содержит текст сообщений, а не только '
+            'метаданные или вложения.'
+        )
+
     def _reset_data(self):
         self.messages.clear()
         self.preds.clear()
-        self.probas.clear()
+        self.probas = []
+        self.classifications = []
         self.sentiments.clear()
         self.analysis_stats.clear()
+        self.parsing_stats.clear()
+
+    def _classify_probability_row(self, probabilities):
+        classify = getattr(self.model, 'classify_probabilities', None)
+        if callable(classify):
+            return classify(probabilities)
+
+        prediction = self.model.labels[int(np.argmax(probabilities))]
+        return {
+            'prediction': prediction,
+            'confidence': float(np.max(probabilities)),
+            'is_toxic': prediction != NON_TOXIC_LABEL,
+            'category_matches': (
+                []
+                if prediction == NON_TOXIC_LABEL
+                else [{
+                    'label': prediction,
+                    'probability': float(np.max(probabilities)),
+                    'threshold': None,
+                    'source': 'model',
+                    'threshold_status': 'legacy_single_label'
+                }]
+            )
+        }
 
     def _classify_messages(self):
         try:
@@ -96,20 +151,32 @@ class Analyser:
             
             # Получаем вероятности для ВСЕХ классов (базовые + расширенные)
             self.probas = self.model.text2toxicity_batch(valid_texts, self.batch_size)
-            batch_preds = [
-                self.model.labels[index]
-                for index in np.argmax(self.probas, axis=1)
+            batch_classifications = [
+                self._classify_probability_row(probabilities)
+                for probabilities in self.probas
             ]
             
             # Инициализируем массивы для всех сообщений (включая пустые)
-            self.preds = ['Не токсичность'] * len(texts)
+            self.preds = [NON_TOXIC_LABEL] * len(texts)
+            self.classifications = [
+                {
+                    'prediction': NON_TOXIC_LABEL,
+                    'confidence': 0.0,
+                    'is_toxic': False,
+                    'category_matches': []
+                }
+                for _ in texts
+            ]
             # Количество классов может быть больше 5, используем self.model.labels
             num_classes = len(self.model.labels)
             full_probas = np.zeros((len(texts), num_classes))
             
-            for idx, proba, pred in zip(valid_indices, self.probas, batch_preds):
+            for idx, proba, classification in zip(
+                valid_indices, self.probas, batch_classifications
+            ):
                 if idx < len(self.preds):
-                    self.preds[idx] = pred
+                    self.preds[idx] = classification['prediction']
+                    self.classifications[idx] = classification
                 if idx < len(full_probas):
                     full_probas[idx] = proba
             self.probas = full_probas
@@ -132,17 +199,46 @@ class Analyser:
             'processing_time_seconds': round(processing_time, 2),
             'messages_per_second': round(len(self.messages) / processing_time, 2) if processing_time > 0 else 0,
             'analysis_date': datetime.now().isoformat(),
-            'error': error
+            'error': error,
+            'parsing_stats': dict(getattr(self, 'parsing_stats', {}))
         }
         if self.preds:
             class_stats = {}
-            for pred in self.preds:
-                class_stats[pred] = class_stats.get(pred, 0) + 1
+            classifications = getattr(self, 'classifications', [])
+            if len(classifications) == len(self.preds):
+                toxic_count = 0
+                for index, classification in enumerate(classifications):
+                    if not str(
+                        self.messages[index].get('text') or ''
+                    ).strip():
+                        continue
+                    for match in classification['category_matches']:
+                        label = match['label']
+                        class_stats[label] = class_stats.get(label, 0) + 1
+                    if classification['is_toxic']:
+                        toxic_count += 1
+                    else:
+                        class_stats[NON_TOXIC_LABEL] = (
+                            class_stats.get(NON_TOXIC_LABEL, 0) + 1
+                        )
+            else:
+                toxic_count = 0
+                for index, pred in enumerate(self.preds):
+                    if not str(
+                        self.messages[index].get('text') or ''
+                    ).strip():
+                        continue
+                    class_stats[pred] = class_stats.get(pred, 0) + 1
+                    toxic_count += int(pred != NON_TOXIC_LABEL)
             self.analysis_stats['class_distribution'] = class_stats
-            toxic_count = sum(1 for pred in self.preds if pred != 'Не токсичность')
             self.analysis_stats['toxic_messages'] = toxic_count
-            self.analysis_stats['non_toxic_messages'] = len(self.preds) - toxic_count
-            self.analysis_stats['toxicity_percentage'] = round((toxic_count / len(self.preds)) * 100, 2) if self.preds else 0
+            processed_count = self.analysis_stats['processed_messages']
+            self.analysis_stats['non_toxic_messages'] = (
+                processed_count - toxic_count
+            )
+            self.analysis_stats['toxicity_percentage'] = round(
+                (toxic_count / processed_count) * 100, 2
+            ) if processed_count else 0
         if len(self.probas) > 0:
             confidences = [np.max(proba) for proba in self.probas if len(proba) > 0]
             if confidences:
@@ -160,11 +256,33 @@ class Analyser:
     def get_messages_by_class(self, class_name, apply_threshold=0.0):
         filtered_messages = []
         for i, (message, pred, proba) in enumerate(zip(self.messages, self.preds, self.probas)):
-            if pred == class_name and np.max(proba) >= apply_threshold:
+            classification = (
+                self.classifications[i]
+                if i < len(getattr(self, 'classifications', []))
+                else {}
+            )
+            matches = classification.get('category_matches', [])
+            category_match = next(
+                (
+                    item for item in matches
+                    if item['label'] == class_name
+                ),
+                None
+            )
+            category_confidence = (
+                category_match['probability']
+                if category_match is not None
+                else float(np.max(proba))
+            )
+            if (
+                (category_match is not None or pred == class_name)
+                and category_confidence >= apply_threshold
+            ):
                 filtered_messages.append({
                     'message': message,
                     'prediction': pred,
-                    'confidence': float(np.max(proba)),
+                    'confidence': category_confidence,
+                    'category_matches': matches,
                     'all_probabilities': {self.model.labels[j]: float(prob) for j, prob in enumerate(proba)},
                     'index': i
                 })
@@ -173,11 +291,25 @@ class Analyser:
     def get_toxic_messages(self, confidence_threshold=0.0):
         toxic_messages = []
         for i, (message, pred, proba) in enumerate(zip(self.messages, self.preds, self.probas)):
-            if pred != 'Не токсичность' and np.max(proba) >= confidence_threshold:
+            classification = (
+                self.classifications[i]
+                if i < len(getattr(self, 'classifications', []))
+                else {}
+            )
+            is_toxic = classification.get(
+                'is_toxic', pred != NON_TOXIC_LABEL
+            )
+            confidence = classification.get(
+                'confidence', float(np.max(proba))
+            )
+            if is_toxic and confidence >= confidence_threshold:
                 toxic_messages.append({
                     'message': message,
                     'prediction': pred,
-                    'confidence': float(np.max(proba)),
+                    'confidence': confidence,
+                    'category_matches': classification.get(
+                        'category_matches', []
+                    ),
                     'all_probabilities': {self.model.labels[j]: float(prob) for j, prob in enumerate(proba)},
                     'index': i
                 })

@@ -1,3 +1,4 @@
+import argparse
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import threading
@@ -23,7 +24,7 @@ logging.basicConfig(
 class ToxicAnalyzerApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("ToxiScope — Telegram Conversation Analyzer")
+        self.root.title("ToxiSProject — текстовый анализатор")
         self.root.geometry("1200x700")
         self.root.minsize(800, 500)
 
@@ -711,9 +712,25 @@ class ToxicAnalyzerApp:
 
 
 def main():
-    root = tk.Tk()
-    app = ToxicAnalyzerApp(root)
-    root.mainloop()
+    parser = argparse.ArgumentParser(description="Запуск ToxiSProject")
+    parser.add_argument(
+        "--desktop",
+        action="store_true",
+        help="Запустить старый настольный интерфейс Tkinter",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Адрес веб-сервера")
+    parser.add_argument("--port", type=int, default=8000, help="Порт веб-сервера")
+    args = parser.parse_args()
+
+    if args.desktop:
+        root = tk.Tk()
+        ToxicAnalyzerApp(root)
+        root.mainloop()
+        return
+
+    import uvicorn
+
+    uvicorn.run("web_api:app", host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

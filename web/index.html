@@ -3,12 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7fb">
-  <title>ToxiScope — Telegram Conversation Analyzer</title>
+  <meta name="theme-color" content="#f5f6fa">
+  <title>ToxiScope — текстовый анализатор</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <section id="auth-screen" class="auth-screen" aria-labelledby="auth-title">
+    <button class="theme-toggle auth-theme-toggle" type="button" data-theme-toggle
+            aria-label="Переключить на тёмную тему" aria-pressed="false"
+            title="Переключить на тёмную тему">
+      <span class="theme-toggle-icon" aria-hidden="true">☾</span>
+      <span class="theme-toggle-label">Тёмная тема</span>
+    </button>
     <div class="auth-card">
       <a class="brand auth-brand" href="/" aria-label="ToxiScope">
         <span class="brand-mark" aria-hidden="true">T</span>
@@ -65,6 +71,14 @@
           <span class="nav-icon" aria-hidden="true">＋</span>
           <span class="nav-label">Новый анализ</span>
         </a>
+        <a class="nav-item" href="#sources-section" data-section="sources-section" aria-label="Источники" title="Источники Telegram">
+          <span class="nav-icon" aria-hidden="true">⊕</span>
+          <span class="nav-label">Источники</span>
+        </a>
+        <a class="nav-item" href="#history-section" data-section="history-section" aria-label="История" title="История анализов">
+          <span class="nav-icon" aria-hidden="true">◷</span>
+          <span class="nav-label">История</span>
+        </a>
         <a class="nav-item is-disabled" href="#results-section" data-section="results-section" aria-label="Результаты" title="Результаты" aria-disabled="true" tabindex="-1">
           <span class="nav-icon" aria-hidden="true">▤</span>
           <span class="nav-label">Результаты</span>
@@ -79,16 +93,33 @@
         <p>Ваши переписки не покидают этот компьютер.</p>
         <div class="sidebar-version">Аналитика коммуникаций</div>
       </div>
+      <details class="sidebar-account">
+        <summary aria-label="Меню аккаунта">
+          <span id="account-avatar" class="avatar" aria-hidden="true">?</span>
+          <span class="sidebar-account-meta">
+            <strong id="account-name" class="account-name"></strong>
+            <span>Аккаунт</span>
+          </span>
+          <span class="sidebar-account-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="sidebar-account-menu">
+          <button id="manage-users-button" class="hidden" type="button">Управление аккаунтами</button>
+          <button id="logout-button" type="button">Сменить аккаунт / выйти</button>
+        </div>
+      </details>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
-        <div class="breadcrumb">Инструменты <span>/</span> Анализ переписки</div>
+        <div class="breadcrumb">Рабочее пространство <span>/</span> <strong id="breadcrumb-section">Обзор</strong></div>
         <div class="topbar-right">
+          <button class="theme-toggle" type="button" data-theme-toggle
+                  aria-label="Переключить на тёмную тему" aria-pressed="false"
+                  title="Переключить на тёмную тему">
+            <span class="theme-toggle-icon" aria-hidden="true">☾</span>
+            <span class="theme-toggle-label">Тёмная тема</span>
+          </button>
           <div class="model-badge"><span class="status-dot"></span><span id="model-name">Проверка модели…</span></div>
-          <span id="account-name" class="account-name"></span>
-          <button id="manage-users-button" class="logout-button hidden" type="button">Аккаунты</button>
-          <button id="logout-button" class="logout-button" type="button">Выйти</button>
         </div>
       </header>
 
@@ -96,18 +127,22 @@
         <div class="panel-heading">
           <div>
             <h2 id="admin-users-title">Управление аккаунтами</h2>
-            <p>Удаление аккаунта отзывает его сессии и удаляет сохранённые в памяти результаты анализов.</p>
+            <p>Удаление аккаунта отзывает его сессии и удаляет все сохранённые результаты анализов.</p>
           </div>
           <button id="close-users-button" class="logout-button" type="button">Закрыть</button>
         </div>
         <div id="admin-users-list" class="admin-users-list" aria-live="polite"></div>
       </section>
 
-      <section id="overview" class="page-heading">
-        <div>
+      <section id="overview" class="page-heading workspace-view" data-workspace-view="overview">
+        <div class="overview-copy">
           <div class="eyebrow">АНАЛИТИКА TELEGRAM</div>
           <h1>Понимайте тон<br class="mobile-break"> переписки.</h1>
-          <p>Находите токсичные сообщения, угрозы и конфликты — в одном понятном отчёте.</p>
+          <p>Вставляйте текст вручную или загружайте Telegram-экспорт — приложение проанализирует сообщения и покажет классы и сигналы.</p>
+          <div class="overview-actions" aria-label="Быстрые действия">
+            <a class="overview-action primary" href="#new-analysis" data-overview-section="new-analysis">＋ Новый анализ</a>
+            <a class="overview-action" href="#sources-section" data-overview-section="sources-section">Источники Telegram</a>
+          </div>
         </div>
         <div class="heading-decoration" aria-hidden="true">
           <div class="decoration-orbit orbit-one"></div>
@@ -118,23 +153,80 @@
         </div>
       </section>
 
-      <section id="new-analysis" class="upload-card" aria-labelledby="upload-title">
+      <section id="history-section" class="history-section workspace-view view-hidden" data-workspace-view="history-section" aria-labelledby="history-title">
+        <div class="history-heading">
+          <div>
+            <div class="step-label">СОХРАНЁННЫЕ РЕЗУЛЬТАТЫ</div>
+            <h2 id="history-title">История анализов</h2>
+            <p>Завершённые анализы сохраняются в этом аккаунте и доступны после перезапуска.</p>
+          </div>
+          <div class="history-pagination">
+            <button id="history-previous" type="button" aria-label="Предыдущая страница истории" disabled>‹</button>
+            <span id="history-page-label">1 / 1</span>
+            <button id="history-next" type="button" aria-label="Следующая страница истории" disabled>›</button>
+          </div>
+        </div>
+        <div id="history-list" class="history-list" aria-live="polite">
+          <p class="history-empty">Загружаем историю…</p>
+        </div>
+        <div class="privacy-settings" aria-labelledby="privacy-settings-title">
+          <div>
+            <h3 id="privacy-settings-title">Хранение и удаление данных</h3>
+            <p>По умолчанию анализы не удаляются автоматически. По выбранному сроку просроченные результаты безвозвратно удаляются при следующем обращении к истории или после нового анализа.</p>
+            <p class="privacy-settings-note">Удаление всей истории не затрагивает аккаунт; будущие анализы могут создать новые записи.</p>
+          </div>
+          <div class="privacy-controls">
+            <label for="retention-days">Хранить результаты</label>
+            <select id="retention-days">
+              <option value="0">Без автоматического удаления</option>
+              <option value="30">30 дней</option>
+              <option value="90">90 дней</option>
+              <option value="365">365 дней</option>
+            </select>
+            <button id="save-retention" class="history-open" type="button">Сохранить срок</button>
+            <button id="delete-all-analyses" class="history-delete" type="button">Удалить всю историю</button>
+          </div>
+          <p id="privacy-settings-status" class="privacy-settings-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="new-analysis" class="upload-card workspace-view view-hidden" data-workspace-view="new-analysis" aria-labelledby="upload-title">
         <div class="section-title-row">
           <div>
             <div class="step-label"><span>01</span> НОВЫЙ АНАЛИЗ</div>
-            <h2 id="upload-title">Загрузите экспорт чата</h2>
+            <h2 id="upload-title">Загрузите текст или экспорт чата</h2>
           </div>
-          <span class="format-note">HTML или JSON <span>·</span> до 50 МБ</span>
+          <span class="format-note">Telegram HTML/JSON, PDF, DOCX или TXT <span>·</span> до 50 МБ суммарно</span>
         </div>
+        <form id="manual-text-form" class="manual-text-form">
+          <label for="manual-text-input">Вставьте текст для анализа</label>
+          <p>Вставьте одно или несколько сообщений. Они пройдут тот же анализ, что и сообщения из загруженного файла.</p>
+          <textarea id="manual-text-input" name="text" rows="8"
+                    placeholder="Вставьте текст сообщения или переписки сюда…" required></textarea>
+          <div class="manual-text-actions">
+            <button id="manual-text-submit" class="primary-button" type="submit">
+              Анализировать вставленный текст
+            </button>
+            <span id="manual-text-status" role="status" aria-live="polite"></span>
+          </div>
+        </form>
+        <div class="upload-divider"><span>или загрузите файл</span></div>
         <label id="drop-zone" class="drop-zone" for="file-input">
-          <input id="file-input" type="file" accept=".html,.json,text/html,application/json">
+          <input id="file-input" type="file" multiple accept=".html,.json,.csv,.pdf,.docx,.txt,text/html,application/json,text/csv,application/pdf,text/plain">
           <span class="upload-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
-          <span class="drop-title">Перетащите файл сюда</span>
-          <span class="drop-subtitle">или <span class="browse-link">выберите на компьютере</span></span>
+          <span class="drop-title">Перетащите сюда один или несколько файлов</span>
+          <span class="drop-subtitle">или <span class="browse-link">выберите файлы на компьютере</span></span>
           <span id="selected-file" class="selected-file"></span>
         </label>
+        <input id="folder-input" type="file" webkitdirectory multiple hidden>
+        <div class="upload-folder-action">
+          <button id="folder-button" class="secondary-button" type="button">
+            Выбрать папку Telegram-экспорта
+          </button>
+          <span>Подходящие файлы объединяются в один анализ; все части Telegram `messages*.html` обрабатываются вместе, вложения пропускаются.</span>
+        </div>
         <div class="upload-actions">
           <div class="privacy-hint"><span class="lock-icon" aria-hidden="true">▣</span> Файл обрабатывается локально и удаляется после анализа</div>
           <button id="analyze-button" class="primary-button" type="button" disabled>
@@ -144,7 +236,51 @@
         <div id="job-status" class="job-status" role="status" aria-live="polite"></div>
       </section>
 
-      <section id="model-section" class="model-section" aria-labelledby="model-section-title">
+      <section id="sources-section" class="sources-section workspace-view view-hidden" aria-labelledby="sources-title" data-workspace-view="sources-section">
+        <div class="sources-heading">
+          <div class="step-label">ИСТОЧНИКИ TELEGRAM</div>
+          <h2 id="sources-title">Публичные каналы</h2>
+          <p>Скачайте HTML последних публикаций из публичной веб-страницы без API и входа в Telegram. Для фонового сбора и комментариев предусмотрен отдельный MTProto-режим.</p>
+        </div>
+        <p id="telegram-status" class="telegram-integration-status"
+           role="status" aria-live="polite">
+          Telegram Bot API: проверка настройки…
+        </p>
+        <div class="telegram-public-sources">
+          <h3>Разовая выгрузка HTML без API</h3>
+          <p>Сбор выполняется с публичной страницы <strong>t.me/s/</strong>; HTML обрабатывается в памяти приложения и сразу отправляется на анализ, без сохранения файла на диск. Можно получить до 500 последних текстовых публикаций. Комментарии и публикации только с медиа в веб-превью недоступны. Сбор комментариев доступен отдельно в фоновом MTProto-режиме с API ID/hash; комментарии попадают в ручную очередь проверки.</p>
+          <form id="telegram-web-export-form" class="telegram-source-form">
+            <label for="telegram-web-export-username">Username публичного канала</label>
+            <input id="telegram-web-export-username" name="username" type="text"
+                   maxlength="33" placeholder="@public_channel" required>
+            <label for="telegram-web-export-limit">Количество последних публикаций (до 500)</label>
+            <input id="telegram-web-export-limit" name="limit" type="number"
+                   min="1" max="500" value="500" required>
+            <button id="telegram-web-export-button" class="secondary-button" type="submit">
+              Получить HTML и запустить анализ
+            </button>
+          </form>
+          <p id="telegram-web-export-status" class="telegram-source-status"
+             role="status" aria-live="polite"></p>
+        </div>
+        <div class="telegram-public-sources">
+          <h3>Фоновый сбор (требует MTProto API)</h3>
+          <p>Этот дополнительный режим сохраняет источники в аккаунте и собирает их в фоне. Для него нужны API ID/hash, авторизованная локальная сессия и отдельный запущенный worker.</p>
+          <form id="telegram-source-form" class="telegram-source-form">
+            <label for="telegram-source-username">Username публичного канала</label>
+            <input id="telegram-source-username" name="username" type="text"
+                   maxlength="33" placeholder="@public_channel" required>
+            <button id="telegram-source-add" class="secondary-button" type="submit">
+              Сохранить канал
+            </button>
+          </form>
+          <ul id="telegram-public-source-list" class="telegram-public-source-list"></ul>
+          <p id="telegram-source-status" class="telegram-source-status"
+             role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section id="model-section" class="model-section workspace-view view-hidden" data-workspace-view="model-section" aria-labelledby="model-section-title">
         <div class="step-label">МОДЕЛЬ АНАЛИЗА</div>
         <div class="model-section-content">
           <div class="model-section-icon" aria-hidden="true">◎</div>
@@ -154,14 +290,35 @@
           </div>
           <span class="model-local-badge"><span class="status-dot"></span> Работает локально</span>
         </div>
+        <div id="training-progress" class="training-progress hidden" role="status" aria-live="polite">
+          <div class="training-progress-heading">
+            <strong id="training-status-title">Состояние обучения</strong>
+            <span id="training-progress-label"></span>
+          </div>
+          <div class="training-progress-track">
+            <div id="training-progress-bar" class="training-progress-bar"></div>
+          </div>
+          <p id="training-checkpoint"></p>
+        </div>
+        <div class="classification-scope-note">
+          <strong>Ограничение классификации.</strong>
+          Основная модель выявляет токсичность. Экспериментальный целевой классификатор показывает кандидатов на экстремизм для ручной проверки и не выдаёт экспертное или юридическое заключение. Угрозы и резкие формулировки сами по себе не подтверждают эти категории.
+        </div>
       </section>
 
-      <section id="results-section" class="results-section hidden" aria-live="polite">
+      <section id="results-section" class="results-section workspace-view view-hidden hidden" data-workspace-view="results-section" aria-live="polite">
         <div class="results-heading">
           <div>
-            <div class="step-label"><span>02</span> РЕЗУЛЬТАТЫ</div>
+            <div class="step-label"><span>03</span> РЕЗУЛЬТАТЫ</div>
             <h2>Сводка переписки</h2>
             <p id="result-caption" class="result-caption"></p>
+            <details id="parsing-report" class="parsing-report hidden">
+              <summary id="parsing-report-summary"></summary>
+              <div class="parsing-report-details">
+                <p id="parsing-report-stats"></p>
+                <ul id="parsing-report-issues"></ul>
+              </div>
+            </details>
           </div>
           <div class="export-actions">
             <button id="export-csv" class="secondary-button" type="button">Скачать CSV <span>↓</span></button>
@@ -180,6 +337,15 @@
             <div id="stat-toxic" class="stat-value">—</div>
             <div id="stat-toxic-share" class="stat-foot">—</div>
           </article>
+          <article class="stat-card target-stat-card">
+            <div class="stat-label">ЭКСТРЕМИСТСКИ НАПРАВЛЕННЫЙ КОНТЕНТ <span class="stat-icon icon-peach">!</span></div>
+            <button id="target-candidate-filter" class="target-count-button"
+                    type="button" aria-pressed="false">
+              <span id="target-candidate-count" class="stat-value">—</span>
+              <span>Показать кандидатов</span>
+            </button>
+            <div class="stat-foot">Кандидатский сигнал · требуется ручная проверка</div>
+          </article>
           <article class="stat-card">
             <div class="stat-label">СРЕДНЯЯ УВЕРЕННОСТЬ <span class="stat-icon icon-mint">◎</span></div>
             <div id="stat-confidence" class="stat-value">—</div>
@@ -192,36 +358,76 @@
           </article>
         </div>
 
-        <div class="insights-grid">
-          <article class="panel category-panel">
-            <div class="panel-heading">
-              <div><h3>Категории сообщений</h3><p>Распределение найденных классов</p></div>
-              <span class="panel-kicker">КЛАССЫ</span>
+        <article class="panel category-panel">
+          <div class="panel-heading">
+            <div>
+              <h3>Классы и сигналы для фильтрации</h3>
+              <p>Показаны только классы, в которых найдены сообщения; классы с 0 скрыты. Нажмите строку, чтобы отфильтровать сообщения. Токсичные категории пересекаются; целевой сигнал экстремистской направленности показан отдельно и не входит в метрики токсичности. Это кандидатский сигнал, он требует ручной проверки.</p>
             </div>
-            <div id="category-chart" class="category-chart"></div>
-          </article>
-          <article class="panel note-panel">
-            <div class="note-icon" aria-hidden="true">✳</div>
-            <div class="step-label">КАК ЧИТАТЬ РЕЗУЛЬТАТЫ</div>
-            <h3>Это подсказка,<br>а не вердикт.</h3>
-            <p>Модель оценивает формулировки автоматически. Ирония, контекст и отношения собеседников могут влиять на результат.</p>
-            <div class="note-divider"></div>
-            <div class="note-model"><span class="status-dot"></span> Работает локальная модель токсичности</div>
+            <span class="panel-kicker">КЛАССЫ И СИГНАЛЫ</span>
+          </div>
+          <div id="category-chart" class="category-chart"></div>
+        </article>
+
+        <div class="insights-grid">
+          <article class="panel target-analysis-panel">
+            <div class="step-label">ЭКСТРЕМИСТСКИ НАПРАВЛЕННЫЙ КОНТЕНТ</div>
+            <h3>Сводка кандидатов и подтипов</h3>
+            <p class="target-panel-lead">
+              Экспериментальная оценка для приоритизации ручной проверки.
+            </p>
+            <div class="target-panel-count">
+              <span>Кандидатов на экстремизм</span>
+              <strong id="target-evidence-count">—</strong>
+            </div>
+            <div id="target-results-summary" class="target-results-summary" aria-live="polite">
+              Целевой классификатор ожидает результат анализа.
+            </div>
+            <button id="retry-target-analysis"
+                    class="secondary-button retry-target-button hidden"
+                    type="button">
+              Повторить целевой анализ
+            </button>
+            <div id="target-evidence-list" class="target-evidence-list" aria-live="polite"></div>
+            <div class="classification-scope-note compact">
+              Признаки модели не доказывают наличие экстремизма. Контекст и экспертная проверка обязательны; автоматических юридических выводов нет.
+            </div>
           </article>
           <article class="panel destructive-panel">
             <div class="panel-heading">
-              <div><h3>Доля деструктивного контента</h3><p>Классификация сообщений моделью</p></div>
-              <span class="panel-kicker">ДОЛЯ</span>
+              <div>
+                <h3>Доля найденных сообщений</h3>
+                <p>Кольцо показывает, какая часть сообщений получила хотя бы одну токсичную метку. Категории и их доли — в графике выше.</p>
+              </div>
+              <span class="panel-kicker">ОБЩИЙ ИТОГ</span>
             </div>
-            <div id="destructive-chart" class="destructive-chart" role="img"
-                 aria-label="Доля деструктивных сообщений — данных пока нет">
+            <button id="destructive-chart" class="destructive-chart" type="button"
+                    aria-label="Показать все сообщения с токсичными категориями"
+                    aria-pressed="false">
+              <svg id="toxic-share-chart" class="toxic-share-chart"
+                   viewBox="0 0 220 220" aria-hidden="true"></svg>
               <div class="destructive-chart-center">
+                <span class="destructive-chart-label">ТОКСИЧНЫЕ</span>
                 <strong id="destructive-percentage">—%</strong>
-                <span>сообщений</span>
+                <span class="destructive-chart-caption">от всех сообщений</span>
+              </div>
+            </button>
+            <div class="destructive-chart-legend" aria-live="polite">
+              <div class="destructive-chart-stat">
+                <span class="destructive-chart-dot detected"></span>
+                <span class="destructive-chart-stat-label">Найдено</span>
+                <strong id="destructive-count">—</strong>
+                <span id="destructive-found-share" class="destructive-chart-stat-share">—%</span>
+              </div>
+              <div class="destructive-chart-stat">
+                <span class="destructive-chart-dot clear"></span>
+                <span class="destructive-chart-stat-label">Без срабатываний</span>
+                <strong id="destructive-clear-count">—</strong>
+                <span id="destructive-clear-share" class="destructive-chart-stat-share">—%</span>
               </div>
             </div>
-            <p id="destructive-count" class="destructive-count">Дождитесь результатов анализа</p>
-            <p class="chart-disclaimer">Доля сообщений, которым модель присвоила деструктивный класс; это не вероятность правильности модели.</p>
+            <p class="destructive-chart-hint">Нажмите на диаграмму, чтобы отфильтровать эти сообщения.</p>
+            <p class="chart-disclaimer">Считаются уникальные сообщения: если в одном сообщении выявлено несколько классов, оно учитывается один раз. Доли классов выше могут пересекаться.</p>
           </article>
         </div>
 
@@ -236,13 +442,35 @@
               <select id="category-filter" aria-label="Фильтр по категории">
                 <option value="">Все категории</option>
               </select>
+              <select id="message-sort" aria-label="Сортировка сообщений">
+                <option value="original">По порядку экспорта</option>
+                <option value="confidence_desc">Сначала уверенные</option>
+                <option value="confidence_asc">Сначала менее уверенные</option>
+              </select>
             </div>
+          </div>
+          <div id="active-filter-bar" class="active-filter-bar" aria-live="polite">
+            <div class="active-filter-heading">
+              <span id="active-filter-title">Все сообщения</span>
+              <button id="clear-active-filters" class="clear-active-filters" type="button" hidden>Сбросить</button>
+            </div>
+            <div id="active-filter-chips" class="active-filter-chips" aria-label="Активные фильтры"></div>
+            <div id="quick-category-filters" class="quick-category-filters"></div>
           </div>
           <div class="message-filters">
             <label>
               <span>Участник</span>
               <select id="sender-filter" aria-label="Фильтр по участнику">
                 <option value="">Все участники</option>
+              </select>
+            </label>
+            <label>
+              <span>Целевой результат</span>
+              <select id="target-result-filter" aria-label="Фильтр по оценке целевого классификатора">
+                <option value="">Все</option>
+                <option value="extremist_related_candidate">Кандидаты</option>
+                <option value="not_target">Не целевой материал</option>
+                <option value="not_evaluated">Не оценивалось</option>
               </select>
             </label>
             <label>
@@ -261,21 +489,23 @@
               <output id="confidence-value" for="confidence-filter">0%</output>
             </label>
             <input id="confidence-filter" type="range" min="0" max="100" step="5" value="0">
-            <span class="confidence-hint">Порог влияет только на отображение; экспорт содержит все результаты.</span>
+            <span class="confidence-hint">Порог влияет на список и экспорт; уверенность относится к основной классификации.</span>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>СООБЩЕНИЕ</th><th>АВТОР</th><th>КАТЕГОРИЯ</th><th>УВЕРЕННОСТЬ</th></tr></thead>
+              <thead><tr><th>СООБЩЕНИЕ</th><th>АВТОР</th><th>КАТЕГОРИЯ ТОКСИЧНОСТИ</th><th>УВЕРЕННОСТЬ</th><th>ЦЕЛЕВОЙ КЛАСС</th></tr></thead>
               <tbody id="messages-body"></tbody>
             </table>
-            <div id="empty-results" class="empty-state hidden">Ничего не найдено. Измените поиск или фильтр.</div>
+            <div id="empty-results" class="empty-state hidden">
+              <p>По выбранным условиям сообщений нет. Измените или сбросьте фильтры.</p>
+              <button id="empty-results-reset" class="reset-filters-button" type="button">Сбросить фильтры</button>
+            </div>
           </div>
           <div class="table-footer">
-            <span id="page-label">Страница 1</span>
-            <div class="pagination">
-              <button id="previous-page" type="button" aria-label="Предыдущая страница">←</button>
-              <button id="next-page" type="button" aria-label="Следующая страница">→</button>
-            </div>
+            <span id="page-label" aria-live="polite">Показано 0 сообщений</span>
+            <button id="load-more-messages" class="load-more-messages" type="button" hidden>
+              Показать ещё
+            </button>
           </div>
         </article>
         <footer class="page-footer"><span>Обработано локально</span><span>·</span><span>Результаты не заменяют экспертную оценку</span></footer>

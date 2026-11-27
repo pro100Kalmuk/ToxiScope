@@ -1,0 +1,158 @@
+{
+  "status": "completed",
+  "measured_at": "2026-11-26T21:44:13+03:00",
+  "dataset": {
+    "repository": "klamas/russian-toxic",
+    "revision": "eea2e077780960596524fc5bffcdd473775edaed",
+    "split": "test",
+    "source_rows": 69506,
+    "nonempty_rows": 66742,
+    "unique_nonempty_rows": 65866,
+    "excluded_exact_training_overlap": 53405,
+    "internal_exact_duplicates_removed": 876,
+    "evaluation_rows": 12461,
+    "positive_support": 3939,
+    "negative_support": 8522,
+    "exact_normalized_text_disjoint_from_training": true,
+    "calibration_rows": 3738,
+    "calibration_positive_support": 1182,
+    "holdout_rows": 8723,
+    "holdout_positive_support": 2757,
+    "parquet_sha256": "0702ca10b987beea23f88743267e7b3b94e66665667c04b74b7238f223b8a540",
+    "training_csv_sha256": "d2514cfc4b0f378c56159d187086ceacb6c0ac60a961945cd795138b3d109eef"
+  },
+  "protocol": {
+    "task": "application-level binary toxicity",
+    "scoring_rule": "Maximum sigmoid score across toxic categories, matching application-level binary prediction.",
+    "threshold_default": 0.5,
+    "target_recall_for_calibration": 0.9,
+    "calibration_fraction": 0.3,
+    "split_seed": 42,
+    "holdout_used_for_threshold_selection": false,
+    "max_length": 128,
+    "exact_normalized_training_texts_removed": true,
+    "source_independence": "Not guaranteed. Benchmark sources may overlap training corpus; exact normalized text overlap was removed, but source/semantic overlap remains possible. Not a blind Telegram benchmark.",
+    "fine_grained_category_metrics": "Unavailable: the public evaluation labels are binary toxicity only."
+  },
+  "model": {
+    "path": "model/candidates/rumodernbert_small_expanded_full_resumed_20261109_0742",
+    "name": "deepvk/RuModernBERT-small (expanded dataset; application-selected candidate)",
+    "device": "cpu",
+    "batch_size": 4,
+    "max_length": 128,
+    "torch_version": "2.11.0+cpu",
+    "transformers_version": "5.8.0",
+    "python_version": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "logical_cpus": 8,
+    "inference_seconds": 513.301,
+    "score_vector_sha256": "21b8cacda361c279a2b0e514ba393cd432ed32bba58308ced5bd866efbf1a86d"
+  },
+  "calibration": {
+    "selected_threshold": 0.0020264824852347374,
+    "calibration_metrics": {
+      "threshold": 0.0020264824852347374,
+      "accuracy": 0.7578919208132692,
+      "balanced_accuracy": 0.7961331156709008,
+      "precision": 0.5748244192328471,
+      "recall": 0.9001692047377327,
+      "f1": 0.7016155621496868,
+      "average_precision": 0.8233338020598967,
+      "brier_score": 0.13517105540455748,
+      "expected_calibration_error_10_bins": 0.13248541746962955,
+      "per_class_metrics": {
+        "non_toxic": {
+          "precision": 0.9374668786433492,
+          "recall": 0.6920970266040689,
+          "f1": 0.7963088003601171,
+          "support": 2556
+        },
+        "toxic": {
+          "precision": 0.5748244192328471,
+          "recall": 0.9001692047377327,
+          "f1": 0.7016155621496868,
+          "support": 1182
+        }
+      },
+      "confusion_matrix": {
+        "true_negative": 1769,
+        "false_positive": 787,
+        "false_negative": 118,
+        "true_positive": 1064
+      }
+    }
+  },
+  "holdout_metrics": {
+    "default_threshold_0_5": {
+      "threshold": 0.5,
+      "accuracy": 0.8548664450303795,
+      "balanced_accuracy": 0.8257124977702811,
+      "precision": 0.784,
+      "recall": 0.7464635473340587,
+      "f1": 0.7647714604236343,
+      "average_precision": 0.8207798091590434,
+      "brier_score": 0.13880222035311449,
+      "expected_calibration_error_10_bins": 0.1359331906122689,
+      "per_class_metrics": {
+        "non_toxic": {
+          "precision": 0.8853722531977698,
+          "recall": 0.9049614482065035,
+          "f1": 0.8950596816976127,
+          "support": 5966
+        },
+        "toxic": {
+          "precision": 0.784,
+          "recall": 0.7464635473340587,
+          "f1": 0.7647714604236343,
+          "support": 2757
+        }
+      },
+      "confusion_matrix": {
+        "true_negative": 5399,
+        "false_positive": 567,
+        "false_negative": 699,
+        "true_positive": 2058
+      },
+      "model_path": "model\\candidates\\rumodernbert_small_expanded_full_resumed_20261109_0742"
+    },
+    "calibration_tuned_threshold": {
+      "threshold": 0.0020264824852347374,
+      "accuracy": 0.7506591768886851,
+      "balanced_accuracy": 0.7951834060036251,
+      "precision": 0.5651006711409396,
+      "recall": 0.9162132752992383,
+      "f1": 0.6990452469904525,
+      "average_precision": 0.8207798091590434,
+      "brier_score": 0.13880222035311449,
+      "expected_calibration_error_10_bins": 0.1359331906122689,
+      "per_class_metrics": {
+        "non_toxic": {
+          "precision": 0.9456853985422055,
+          "recall": 0.674153536708012,
+          "f1": 0.7871611703689206,
+          "support": 5966
+        },
+        "toxic": {
+          "precision": 0.5651006711409396,
+          "recall": 0.9162132752992383,
+          "f1": 0.6990452469904525,
+          "support": 2757
+        }
+      },
+      "confusion_matrix": {
+        "true_negative": 4022,
+        "false_positive": 1944,
+        "false_negative": 231,
+        "true_positive": 2526
+      },
+      "model_path": "model\\candidates\\rumodernbert_small_expanded_full_resumed_20261109_0742"
+    }
+  },
+  "limitations": [
+    "This measures binary toxicity agreement with a public benchmark, not extremism detection.",
+    "The benchmark is not a pristine blind or source-independent Telegram test.",
+    "The holdout contains no fine-grained category labels; it cannot establish per-category model quality.",
+    "Calibration-tuned threshold is diagnostic only and is not activated in the application."
+  ]
+}

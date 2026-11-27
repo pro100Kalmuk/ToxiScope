@@ -20,6 +20,94 @@ from sentiment_analyzer import SentimentAnalyzer
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_reset_data_handles_probabilities_after_classification(self):
+        analyser = Analyser.__new__(Analyser)
+        analyser.messages = [{'text': 'sample'}]
+        analyser.preds = ['Оскорбление']
+        analyser.probas = np.array([[0.1, 0.9]])
+        analyser.classifications = [{
+            'prediction': 'Оскорбление',
+            'confidence': 0.9,
+            'is_toxic': True,
+            'category_matches': [{'label': 'Оскорбление'}]
+        }]
+        analyser.sentiments = [{'sentiment': 'нейтральный', 'confidence': 0.5}]
+        analyser.analysis_stats = {'total_messages': 1}
+        analyser.parsing_stats = {'total_messages': 1}
+
+        analyser._reset_data()
+
+        self.assertEqual(analyser.messages, [])
+        self.assertEqual(analyser.preds, [])
+        self.assertEqual(analyser.probas, [])
+        self.assertEqual(analyser.classifications, [])
+        self.assertEqual(analyser.sentiments, [])
+
+    def test_analyser_reports_actionable_reason_for_report_without_samples(self):
+        analyser = Analyser.__new__(Analyser)
+        analyser.messages = []
+        analyser.preds = []
+        analyser.probas = []
+        analyser.sentiments = []
+        analyser.analysis_stats = {}
+        analyser.parsing_stats = {}
+        analyser.last_analysis_time = None
+        analyser.device = 'cpu'
+
+        with patch('analyser.parse_with_stats', return_value=(
+            [],
+            {
+                'issues': [{
+                    'file': 'parsing_report.json',
+                    'code': 'analysis_report_without_samples',
+                    'detail': (
+                        'Это отчёт парсинга, в нём нет текстов сообщений. '
+                        'Для анализа загрузите исходный Telegram JSON/HTML '
+                        'или папку экспорта.'
+                    ),
+                    'severity': 'error'
+                }]
+            }
+        )):
+            self.assertFalse(analyser.explore('parsing_report.json'))
+
+        self.assertIn('parsing_report.json', analyser.analysis_stats['error'])
+        self.assertIn(
+            'нет текстов сообщений',
+            analyser.analysis_stats['error']
+        )
+
+    def test_analyser_surfaces_ocr_warning_when_document_has_no_text_layer(self):
+        analyser = Analyser.__new__(Analyser)
+        analyser.messages = []
+        analyser.preds = []
+        analyser.probas = []
+        analyser.sentiments = []
+        analyser.analysis_stats = {}
+        analyser.parsing_stats = {}
+        analyser.last_analysis_time = None
+        analyser.device = 'cpu'
+
+        with patch('analyser.parse_with_stats', return_value=(
+            [],
+            {
+                'issues': [{
+                    'file': 'scanned.pdf',
+                    'code': 'no_document_text',
+                    'detail': (
+                        'В документе не найден извлекаемый текст. '
+                        'Для сканированного PDF требуется OCR; OCR пока '
+                        'не поддерживается.'
+                    ),
+                    'severity': 'warning'
+                }]
+            }
+        )):
+            self.assertFalse(analyser.explore('scanned.pdf'))
+
+        self.assertIn('scanned.pdf', analyser.analysis_stats['error'])
+        self.assertIn('требуется OCR', analyser.analysis_stats['error'])
+
     def test_message_display_inserts_chat_as_one_tagged_batch(self):
         app = ToxicAnalyzerApp.__new__(ToxicAnalyzerApp)
         app.text_widget = Mock()
@@ -62,7 +150,16 @@ class AnalysisTests(unittest.TestCase):
             torch.device('cuda')
         )
 
-    def test_classifier_uses_rumodernbert_candidate_by_default(self):
+    def test_analyser_defaults_to_small_cpu_batches(self):
+        with (
+            patch('analyser.ExpandedToxicClassifier'),
+            patch('analyser.SentimentAnalyzer')
+        ):
+            analyser = Analyser('model')
+
+        self.assertEqual(analyser.batch_size, 8)
+
+    def test_classifier_uses_expanded_rumodernbert_candidate_by_default(self):
         fake_model = Mock()
         fake_model.config.id2label = {0: 'non-toxic', 1: 'insult'}
         fake_model.config.num_labels = 2
@@ -71,9 +168,11 @@ class AnalysisTests(unittest.TestCase):
         with TemporaryDirectory() as temp_dir:
             cache_dir = Path(temp_dir)
             candidate_path = (
-                cache_dir / 'candidates' / 'rumodernbert_small_russian'
+                cache_dir / 'candidates'
+                / 'rumodernbert_small_expanded_full_resumed_20261109_0742'
             )
             candidate_path.mkdir(parents=True)
+            (cache_dir / 'candidates' / 'rumodernbert_small_russian').mkdir()
 
             with (
                 patch('expanded_model.resolve_model_source') as resolve_source,
@@ -107,6 +206,10 @@ class AnalysisTests(unittest.TestCase):
             (cache_dir / 'candidates' / 'rumodernbert_small_russian').mkdir(
                 parents=True
             )
+            (
+                cache_dir / 'candidates'
+                / 'rumodernbert_small_expanded_full_resumed_20261109_0742'
+            ).mkdir()
 
             with (
                 patch('expanded_model.resolve_model_source') as resolve_source,
@@ -146,6 +249,54 @@ class AnalysisTests(unittest.TestCase):
             local_files_only=True
         )
 
+    def test_classifier_uses_original_candidate_if_expanded_is_missing(self):
+        fake_model = Mock()
+        fake_model.config.id2label = {0: 'non-toxic', 1: 'insult'}
+        fake_model.config.num_labels = 2
+        fake_model.config.problem_type = 'multi_label_classification'
+
+        with TemporaryDirectory() as temp_dir:
+            cache_dir = Path(temp_dir)
+            candidate_path = (
+                cache_dir / 'candidates' / 'rumodernbert_small_russian'
+            )
+            candidate_path.mkdir(parents=True)
+
+            with (
+                patch('expanded_model.resolve_model_source') as resolve_source,
+                patch('expanded_model.AutoTokenizer.from_pretrained', return_value=Mock()),
+                patch('expanded_model.load_sequence_classification_model',
+                      return_value=fake_model)
+            ):
+                resolve_source.return_value = str(cache_dir / 'cached-model')
+                ExpandedToxicClassifier(cache_dir)
+
+        resolve_source.assert_called_once_with(
+            str(candidate_path),
+            os.path.abspath(cache_dir),
+            local_files_only=True
+        )
+
+    def test_classifier_inference_uses_training_max_length(self):
+        classifier = ExpandedToxicClassifier.__new__(ExpandedToxicClassifier)
+        classifier.device = torch.device('cpu')
+        classifier.use_fp16 = False
+        classifier.tokenizer = Mock(return_value={
+            'input_ids': torch.tensor([[1]]),
+            'attention_mask': torch.tensor([[1]])
+        })
+        classifier.model = Mock(
+            return_value=SimpleNamespace(logits=torch.zeros((1, 7)))
+        )
+        classifier.model.config.problem_type = 'multi_label_classification'
+
+        classifier._base_model_proba(['short message'], batch_size=1)
+
+        self.assertEqual(
+            classifier.tokenizer.call_args.kwargs['max_length'],
+            128
+        )
+
     def test_analysis_stats_count_processed_non_toxic_messages(self):
         analyser = Analyser.__new__(Analyser)
         analyser.messages = [
@@ -160,12 +311,14 @@ class AnalysisTests(unittest.TestCase):
             [0.8, 0.2]
         ])
         analyser.sentiments = []
+        analyser.parsing_stats = {}
         analyser.last_analysis_time = None
 
         analyser._collect_analysis_stats(time.time())
 
         self.assertEqual(analyser.analysis_stats['total_messages'], 3)
         self.assertEqual(analyser.analysis_stats['processed_messages'], 2)
+        self.assertEqual(analyser.analysis_stats['non_toxic_messages'], 2)
 
     def test_classification_uses_one_model_pass(self):
         class FakeClassifier:
@@ -191,6 +344,168 @@ class AnalysisTests(unittest.TestCase):
         self.assertTrue(analyser._classify_messages())
         self.assertEqual(analyser.model.calls, 1)
         self.assertEqual(analyser.preds, ['Токсичность', 'Не токсичность'])
+
+    def test_classifier_returns_overlapping_toxic_and_related_categories(self):
+        classifier = ExpandedToxicClassifier.__new__(
+            ExpandedToxicClassifier
+        )
+        classifier.labels = [
+            'Не токсичность',
+            'Токсичность',
+            'Угроза',
+            'Оскорбление',
+            'Сексуальный контент',
+            'Спам/реклама'
+        ]
+        classifier.output_labels = [
+            'Токсичность',
+            'Угроза',
+            'Оскорбление',
+            'Сексуальный контент'
+        ]
+        classifier.heuristic_labels = [
+            'Дискриминация по признаку',
+            'Призыв к насилию',
+            'Клевета',
+            'Спам/реклама',
+            'Сексуальный контент'
+        ]
+        classifier.non_toxic_index = 0
+        classifier.category_thresholds = {
+            'Токсичность': 0.5,
+            'Угроза': 0.55,
+            'Оскорбление': 0.85,
+            'Сексуальный контент': 0.7,
+            'Спам/реклама': 0.7
+        }
+        classifier.category_threshold_metadata = {
+            label: {'status': 'internal_validation_provisional'}
+            for label in classifier.category_thresholds
+        }
+
+        classification = classifier.classify_probabilities([
+            0.2, 0.65, 0.6, 0.9, 0.75, 0.8
+        ])
+
+        self.assertEqual(classification['prediction'], 'Оскорбление')
+        self.assertTrue(classification['is_toxic'])
+        self.assertEqual(
+            [match['label'] for match in classification['category_matches']],
+            [
+                'Токсичность',
+                'Угроза',
+                'Оскорбление',
+                'Сексуальный контент',
+                'Спам/реклама'
+            ]
+        )
+        self.assertEqual(
+            classification['category_matches'][3]['source'],
+            'mixed'
+        )
+
+        related_only = classifier.classify_probabilities([
+            0.8, 0.2, 0.1, 0.1, 0.9, 0.85
+        ])
+        self.assertEqual(related_only['prediction'], 'Не токсичность')
+        self.assertFalse(related_only['is_toxic'])
+        self.assertEqual(
+            [match['label'] for match in related_only['category_matches']],
+            ['Сексуальный контент', 'Спам/реклама']
+        )
+
+    def test_keyword_detector_keeps_multiple_category_signals(self):
+        classifier = ExpandedToxicClassifier.__new__(
+            ExpandedToxicClassifier
+        )
+        classifier.output_labels = ['Токсичность']
+        classifier.labels = [
+            'Не токсичность',
+            'Токсичность',
+            'Дискриминация по признаку',
+            'Призыв к насилию',
+            'Клевета',
+            'Спам/реклама',
+            'Сексуальный контент'
+        ]
+        classifier.non_toxic_index = 0
+        classifier.heuristic_labels = [
+            'Дискриминация по признаку',
+            'Призыв к насилию',
+            'Клевета',
+            'Спам/реклама',
+            'Сексуальный контент'
+        ]
+        classifier.extended_labels = classifier.heuristic_labels[:]
+        classifier._init_keyword_detector()
+
+        with patch.object(
+            classifier,
+            '_base_model_proba',
+            return_value=np.array([[0.2]])
+        ):
+            probabilities = classifier.text2toxicity_batch(
+                ['расист призыв убить, реклама криптовалюты'],
+                batch_size=1
+            )
+
+        self.assertEqual(
+            probabilities[0, classifier.labels.index(
+                'Дискриминация по признаку'
+            )],
+            0.7
+        )
+        self.assertEqual(
+            probabilities[0, classifier.labels.index('Призыв к насилию')],
+            0.7
+        )
+        self.assertEqual(
+            probabilities[0, classifier.labels.index('Спам/реклама')],
+            0.7
+        )
+
+    def test_classifier_loads_per_label_thresholds_and_support_metadata(self):
+        classifier = ExpandedToxicClassifier.__new__(
+            ExpandedToxicClassifier
+        )
+        classifier.model_path = 'unused'
+        classifier.labels = [
+            'Не токсичность', 'Токсичность', 'Оскорбление', 'Спам/реклама'
+        ]
+        classifier.output_labels = ['Токсичность', 'Оскорбление']
+        classifier.heuristic_labels = ['Оскорбление', 'Спам/реклама']
+        with TemporaryDirectory() as temp_dir:
+            classifier.model_path = temp_dir
+            metrics_path = Path(temp_dir) / 'evaluation_metrics.json'
+            metrics_path.write_text(json.dumps({
+                'validation_thresholds_by_label': {
+                    'Токсичность': 0.5,
+                    'Оскорбление': 0.8
+                },
+                'category_threshold_calibration': {
+                    'independent': False,
+                    'labels': {
+                        'Оскорбление': {
+                            'status': 'low_support_internal_validation',
+                            'positive_support': 3,
+                            'negative_support': 10
+                        }
+                    }
+                }
+            }), encoding='utf-8')
+
+            thresholds, metadata = classifier._load_category_thresholds()
+
+        self.assertEqual(thresholds, {
+            'Токсичность': 0.5,
+            'Оскорбление': 0.8,
+            'Спам/реклама': 0.7
+        })
+        self.assertEqual(
+            metadata['Оскорбление']['positive_support'],
+            3
+        )
+        self.assertFalse(classifier.category_threshold_calibration['independent'])
 
     def test_analysis_length_sorts_model_batches_and_restores_message_order(self):
         long_text = 'this is a much longer message'
@@ -241,6 +556,7 @@ class AnalysisTests(unittest.TestCase):
         analyser.probas = []
         analyser.sentiments = []
         analyser.analysis_stats = {}
+        analyser.parsing_stats = {}
         analyser.device = 'cpu'
         analyser.batch_size = 16
         analyser.last_analysis_time = None
@@ -250,11 +566,11 @@ class AnalysisTests(unittest.TestCase):
             {'sentiment': 'негативный', 'confidence': 0.9}
         ]
 
-        with patch('analyser.parse', return_value=[
-            {'text': long_text},
-            {'text': short_text}
-        ]):
-            self.assertTrue(analyser.explore('unused.html'))
+        with patch('analyser.parse_with_stats', return_value=(
+            [{'text': long_text}, {'text': short_text}],
+            {}
+        )):
+            self.assertTrue(analyser.explore('unused.html', batch_size=16))
 
         analyser.sentiment_analyzer.analyze_batch.assert_called_once_with(
             [short_text, long_text], 16
@@ -308,6 +624,12 @@ class AnalysisTests(unittest.TestCase):
             }],
             preds=['Не токсичность'],
             probas=[np.array([0.9, 0.1])],
+            classifications=[{
+                'prediction': 'Не токсичность',
+                'confidence': 0.9,
+                'is_toxic': False,
+                'category_matches': []
+            }],
             sentiments=[{'sentiment': 'нейтральный', 'confidence': 0.9}]
         )
         app.confidence_threshold = 0.5
@@ -380,6 +702,76 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(report['messages'][0]['effective'], 'Токсичность')
         self.assertEqual(report['messages'][0]['probs']['Токсичность'], 0.9)
         self.assertEqual(report['messages'][0]['sentiment'], 'негативный')
+        self.assertTrue(report['messages'][0]['is_toxic'])
+        self.assertEqual(
+            report['messages'][0]['category_matches'][0]['label'],
+            'Токсичность'
+        )
+
+    def test_multilabel_exports_use_primary_score_and_include_matches(self):
+        analyser = SimpleNamespace(
+            messages=[{
+                'sender': 'sender',
+                'text': 'message',
+                'timestamp': ''
+            }],
+            preds=['Угроза'],
+            probas=[np.array([0.8, 0.72, 0.55])],
+            classifications=[{
+                'prediction': 'Угроза',
+                'confidence': 0.55,
+                'is_toxic': True,
+                'category_matches': [
+                    {'label': 'Токсичность', 'probability': 0.72},
+                    {'label': 'Угроза', 'probability': 0.55}
+                ]
+            }],
+            sentiments=[],
+            model=SimpleNamespace(
+                labels=['Не токсичность', 'Токсичность', 'Угроза']
+            )
+        )
+
+        with TemporaryDirectory() as temp_dir:
+            json_path = Path(temp_dir) / 'report.json'
+            csv_path = Path(temp_dir) / 'report.csv'
+            html_path = Path(temp_dir) / 'report.html'
+            xlsx_path = Path(temp_dir) / 'report.xlsx'
+            exporter = ReportExporter(analyser, 0.6)
+            exporter.export_json(str(json_path))
+            exporter.export_csv(str(csv_path))
+            exporter.export_html(str(html_path))
+            exporter.export_excel(str(xlsx_path))
+
+            json_message = json.loads(
+                json_path.read_text(encoding='utf-8')
+            )['messages'][0]
+            with csv_path.open(encoding='utf-8', newline='') as csv_file:
+                csv_message = next(csv.DictReader(csv_file))
+            html_report = html_path.read_text(encoding='utf-8')
+            workbook = load_workbook(xlsx_path, read_only=True)
+            try:
+                excel_categories = workbook.active['G2'].value
+                excel_confidence = workbook.active['H2'].value
+            finally:
+                workbook.close()
+
+        self.assertEqual(json_message['confidence'], 0.55)
+        self.assertEqual(json_message['effective'], 'Не токсичность')
+        self.assertTrue(json_message['is_toxic'])
+        self.assertEqual(
+            [match['label'] for match in json_message['category_matches']],
+            ['Токсичность', 'Угроза']
+        )
+        self.assertEqual(csv_message['Confidence'], '0.55')
+        self.assertEqual(csv_message['IsToxic'], 'True')
+        self.assertEqual(
+            csv_message['MatchedCategories'],
+            'Токсичность; Угроза'
+        )
+        self.assertEqual(excel_categories, 'Токсичность; Угроза')
+        self.assertEqual(excel_confidence, 0.55)
+        self.assertIn('Токсичность, Угроза', html_report)
 
     def test_analyser_csv_export_neutralizes_message_formulas(self):
         analyser = Analyser.__new__(Analyser)

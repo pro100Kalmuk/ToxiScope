@@ -1,0 +1,170 @@
+{
+  "dataset": "data/toxic_dataset_expanded.csv",
+  "manifest": "data/toxic_dataset_expanded_manifest.json",
+  "records": 272951,
+  "unknown_label_value": "-1",
+  "scope": "Support counts only; unknown labels are not treated as negative. This report does not measure classifier quality or verify annotation expertise, source rights, or adjudication.",
+  "labels": {
+    "Токсичность": {
+      "positive": 52401,
+      "negative": 220550,
+      "unknown": 0,
+      "known": 272951,
+      "positive_rate_among_known": 0.19198,
+      "by_source": {
+        "Xeonil/ru-merged-toxic-comments": {
+          "positive": 51819,
+          "negative": 219140,
+          "unknown": 0,
+          "known": 270959,
+          "positive_rate_among_known": 0.191243
+        },
+        "toxic_dataset.csv": {
+          "positive": 582,
+          "negative": 1410,
+          "unknown": 0,
+          "known": 1992,
+          "positive_rate_among_known": 0.292169
+        }
+      }
+    },
+    "Крайняя токсичность": {
+      "positive": 129,
+      "negative": 1861,
+      "unknown": 270961,
+      "known": 1990,
+      "positive_rate_among_known": 0.064824,
+      "by_source": {
+        "Xeonil/ru-merged-toxic-comments": {
+          "positive": 0,
+          "negative": 0,
+          "unknown": 270959,
+          "known": 0,
+          "positive_rate_among_known": null
+        },
+        "toxic_dataset.csv": {
+          "positive": 129,
+          "negative": 1861,
+          "unknown": 2,
+          "known": 1990,
+          "positive_rate_among_known": 0.064824
+        }
+      }
+    },
+    "Непристойность": {
+      "positive": 26,
+      "negative": 1966,
+      "unknown": 270959,
+      "known": 1992,
+      "positive_rate_among_known": 0.013052,
+      "by_source": {
+        "Xeonil/ru-merged-toxic-comments": {
+          "positive": 0,
+          "negative": 0,
+          "unknown": 270959,
+          "known": 0,
+          "positive_rate_among_known": null
+        },
+        "toxic_dataset.csv": {
+          "positive": 26,
+          "negative": 1966,
+          "unknown": 0,
+          "known": 1992,
+          "positive_rate_among_known": 0.013052
+        }
+      }
+    },
+    "Угроза": {
+      "positive": 163,
+      "negative": 1828,
+      "unknown": 270960,
+      "known": 1991,
+      "positive_rate_among_known": 0.081868,
+      "by_source": {
+        "Xeonil/ru-merged-toxic-comments": {
+          "positive": 0,
+          "negative": 0,
+          "unknown": 270959,
+          "known": 0,
+          "positive_rate_among_known": null
+        },
+        "toxic_dataset.csv": {
+          "positive": 163,
+          "negative": 1828,
+          "unknown": 1,
+          "known": 1991,
+          "positive_rate_among_known": 0.081868
+        }
+      }
+    },
+    "Оскорбление": {
+      "positive": 387,
+      "negative": 1604,
+      "unknown": 270960,
+      "known": 1991,
+      "positive_rate_among_known": 0.194375,
+      "by_source": {
+        "Xeonil/ru-merged-toxic-comments": {
+          "positive": 0,
+          "negative": 0,
+          "unknown": 270959,
+          "known": 0,
+          "positive_rate_among_known": null
+        },
+        "toxic_dataset.csv": {
+          "positive": 387,
+          "negative": 1604,
+          "unknown": 1,
+          "known": 1991,
+          "positive_rate_among_known": 0.194375
+        }
+      }
+    },
+    "Дискриминация по признаку": {
+      "positive": 141,
+      "negative": 1851,
+      "unknown": 270959,
+      "known": 1992,
+      "positive_rate_among_known": 0.070783,
+      "by_source": {
+        "Xeonil/ru-merged-toxic-comments": {
+          "positive": 0,
+          "negative": 0,
+          "unknown": 270959,
+          "known": 0,
+          "positive_rate_among_known": null
+        },
+        "toxic_dataset.csv": {
+          "positive": 141,
+          "negative": 1851,
+          "unknown": 0,
+          "known": 1992,
+          "positive_rate_among_known": 0.070783
+        }
+      }
+    },
+    "Сексуальный контент": {
+      "positive": 144,
+      "negative": 1847,
+      "unknown": 270960,
+      "known": 1991,
+      "positive_rate_among_known": 0.072325,
+      "by_source": {
+        "Xeonil/ru-merged-toxic-comments": {
+          "positive": 0,
+          "negative": 0,
+          "unknown": 270959,
+          "known": 0,
+          "positive_rate_among_known": null
+        },
+        "toxic_dataset.csv": {
+          "positive": 144,
+          "negative": 1847,
+          "unknown": 1,
+          "known": 1991,
+          "positive_rate_among_known": 0.072325
+        }
+      }
+    }
+  }
+}
