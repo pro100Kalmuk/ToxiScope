@@ -72,7 +72,8 @@ const elements = Object.fromEntries([
   'parsing-report', 'parsing-report-summary', 'parsing-report-stats',
   'parsing-report-issues',
   'manual-text-form', 'manual-text-input', 'manual-text-submit',
-  'manual-text-status',
+  'manual-text-status', 'voice-input-button', 'voice-input-label',
+  'voice-input-status',
   'telegram-status', 'telegram-source-form', 'telegram-source-username',
   'telegram-source-add', 'telegram-public-source-list',
   'telegram-source-status', 'telegram-web-export-form',
@@ -105,9 +106,9 @@ function categoryMatchDescription(match) {
         ? 'Порог предварительный: внутренняя валидация, независимой проверки нет.'
         : match.threshold_status === 'binary_holdout_default'
           ? 'Порог общей токсичности; он не валидирует подкатегории.'
-        : match.threshold_status === 'provisional_default'
-          ? 'Используется временный порог по умолчанию.'
-          : '';
+          : match.threshold_status === 'provisional_default'
+            ? 'Используется временный порог по умолчанию.'
+            : '';
   return `${source}. ${threshold}${support}${status}`.trim();
 }
 
@@ -375,6 +376,84 @@ async function startAnalysis() {
   }
 }
 elements['analyze-button'].addEventListener('click', startAnalysis);
+
+let speechRecognition = null;
+let voiceTranscriptBeforeListening = '';
+let voiceFinalTranscript = '';
+
+function initVoiceInput() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    elements['voice-input-button'].disabled = true;
+    elements['voice-input-status'].textContent =
+      'Распознавание речи не поддерживается этим браузером.';
+    return;
+  }
+
+  speechRecognition = new SpeechRecognition();
+  speechRecognition.lang = 'ru-RU';
+  speechRecognition.continuous = true;
+  speechRecognition.interimResults = true;
+
+  speechRecognition.onstart = () => {
+    voiceTranscriptBeforeListening = elements['manual-text-input'].value;
+    voiceFinalTranscript = '';
+    elements['voice-input-button'].classList.add('listening');
+    elements['voice-input-button'].setAttribute('aria-pressed', 'true');
+    elements['voice-input-label'].textContent = 'Остановить запись';
+    elements['voice-input-status'].textContent = 'Говорите — текст появится в поле.';
+  };
+
+  speechRecognition.onresult = event => {
+    let interim = '';
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const transcript = event.results[index][0].transcript.trim();
+      if (event.results[index].isFinal) {
+        if (transcript) voiceFinalTranscript = [voiceFinalTranscript, transcript]
+          .filter(Boolean).join(' ').trim();
+      } else {
+        interim = [interim, transcript].filter(Boolean).join(' ').trim();
+      }
+    }
+    const base = voiceTranscriptBeforeListening.trim();
+    const spoken = [base, voiceFinalTranscript].filter(Boolean).join(base ? ' ' : '').trim();
+    elements['manual-text-input'].value = [spoken, interim]
+      .filter(Boolean).join(spoken ? ' ' : '').trim();
+  };
+
+  speechRecognition.onerror = event => {
+    const messages = {
+      'not-allowed': 'Доступ к микрофону запрещён или не выдан.',
+      'audio-capture': 'Микрофон не найден или недоступен.',
+      'network': 'Браузеру не удалось выполнить распознавание речи.',
+      'no-speech': 'Речь не распознана. Попробуйте ещё раз.'
+    };
+    elements['voice-input-status'].textContent =
+      messages[event.error] || `Ошибка распознавания речи: ${event.error}`;
+  };
+
+  speechRecognition.onend = () => {
+    elements['voice-input-button'].classList.remove('listening');
+    elements['voice-input-button'].setAttribute('aria-pressed', 'false');
+    elements['voice-input-label'].textContent = 'Голосовой ввод';
+  };
+
+  elements['voice-input-button'].addEventListener('click', () => {
+    if (elements['voice-input-button'].getAttribute('aria-pressed') === 'true') {
+      speechRecognition.stop();
+    } else {
+      elements['manual-text-status'].textContent = '';
+      try {
+        speechRecognition.start();
+      } catch (error) {
+        elements['voice-input-status'].textContent =
+          'Не удалось запустить распознавание речи.';
+      }
+    }
+  });
+}
+
+initVoiceInput();
 
 elements['manual-text-form'].addEventListener('submit', async event => {
   event.preventDefault();
@@ -809,7 +888,7 @@ function renderSummary(job) {
     String(state.targetClass === 'extremist_related_candidate')
   );
   elements['target-result-filter'].value = state.targetClass;
-  renderTargetSummary(job.extremism_target);
+  renderTargetSummary(job);
   renderCategories(distribution);
   renderQuickCategoryFilters(distribution);
   updateActiveFilterBar();
@@ -1764,7 +1843,7 @@ function renderMessages(messages, result, {append = false} = {}) {
     } else {
       const noMatches = document.createElement('p');
       noMatches.className = 'category-match-empty';
-      noMatches.textContent = 'Другие категории не достигли своих порогов.';
+      noNo matches found for other categories.';
       matchesList.append(noMatches);
     }
     const probabilitiesHeading = document.createElement('div');
@@ -1835,10 +1914,15 @@ function renderMessages(messages, result, {append = false} = {}) {
       const stanceEvidence = document.createElement('p');
       stanceEvidence.className = 'target-message-lexicon';
       stanceEvidence.textContent =
-        `Позиция автора: ${authorStance.label_ru}. ` +
-        'Эвристика не определяет автоматически отношение автора к преступлению;';
+        `Позиция автора: ${authorStance.label_ru}. `;
+      if (authorStance.quote_detected) {
+        stanceEvidence.textContent += 'Обнаружено цитирование или ссылка на чужое высказывание. ';
+      }
+      if (authorStance.evidence) {
+        stanceEvidence.textContent += `Основание эвристики: ${authorStance.evidence}. `;
+      }
       stanceEvidence.textContent +=
-        ' она только помогает оператору учитывать поддержку, защиту, цитирование или нейтральный фон.';
+        'Эвристика не определяет автоматически отношение автора к преступлению; она только помогает оператору учитывать поддержку, защиту, цитирование или нейтральный фон.';
       details.append(stanceEvidence);
     }
     if (targetResult?.source === 'uploaded_csv_metadata') {
@@ -2593,117 +2677,30 @@ elements['auth-form'].addEventListener('submit', async event => {
   }
 });
 
-async function loadAdminUsers() {
-  const result = await requestJson('/api/auth/users');
-  elements['admin-users-list'].replaceChildren();
-  for (const user of result.users) {
-    const row = document.createElement('div');
-    row.className = 'admin-user-row';
-    const meta = document.createElement('div');
-    meta.className = 'admin-user-meta';
-    const username = document.createElement('strong');
-    username.textContent = user.username;
-    const role = document.createElement('span');
-    role.textContent = user.role === 'admin'
-      ? 'Администратор'
-      : 'Пользователь';
-    meta.append(username, role);
-    row.append(meta);
-    if (user.role !== 'admin') {
-      const deleteButton = document.createElement('button');
-      deleteButton.className = 'admin-user-delete';
-      deleteButton.type = 'button';
-      deleteButton.dataset.userId = user.id;
-      deleteButton.textContent = 'Удалить аккаунт и данные';
-      row.append(deleteButton);
-    }
-    elements['admin-users-list'].append(row);
-  }
-  if (!result.users.length) {
-    const empty = document.createElement('p');
-    empty.className = 'admin-user-row-empty';
-    empty.textContent = 'Аккаунтов пока нет.';
-    elements['admin-users-list'].append(empty);
-  }
-}
-
-elements['manage-users-button'].addEventListener('click', async () => {
-  elements['admin-users-section'].classList.remove('hidden');
-  document.querySelector('.sidebar-account').open = false;
+window.submitToxiScopeAuth = async function (event) {
+  if (event) event.preventDefault();
+  const username = document.getElementById('auth-username');
+  const password = document.getElementById('auth-password');
+  const message = document.getElementById('auth-message');
+  const submit = document.getElementById('auth-submit');
+  const register = document.getElementById('register-mode');
+  if (!username || !password || !message || !submit) return;
+  submit.disabled = true;
+  message.textContent = '';
+  const endpoint = register?.getAttribute('aria-pressed') === 'true'
+    ? 'register' : 'login';
   try {
-    await loadAdminUsers();
-    elements['close-users-button'].focus();
+    const response = await fetch('/api/auth/' + endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username: username.value, password: password.value})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || 'Ошибка сервера');
+    window.location.reload();
   } catch (error) {
-    elements['admin-users-section'].classList.add('hidden');
-    showToast(error.message);
-  }
-});
-elements['close-users-button'].addEventListener('click', () => {
-  elements['admin-users-section'].classList.add('hidden');
-  elements['manage-users-button'].focus();
-});
-elements['admin-users-list'].addEventListener('click', async event => {
-  const button = event.target.closest('.admin-user-delete[data-user-id]');
-  if (!button) return;
-  const userRow = button.closest('.admin-user-row');
-  const username = userRow.querySelector('.admin-user-meta strong').textContent;
-  if (!window.confirm(
-    `Удалить аккаунт «${username}» и его данные анализов? Это действие необратимо.`
-  )) return;
-  button.disabled = true;
-  try {
-    const result = await requestJson(
-      `/api/auth/users/${encodeURIComponent(button.dataset.userId)}`,
-      {method: 'DELETE'}
-    );
-    forgetRememberedUsername(username);
-    refreshRememberedUsernames();
-    await loadAdminUsers();
-    showToast(`Аккаунт удалён. Очищено анализов: ${result.removed_analyses}.`);
-  } catch (error) {
-    button.disabled = false;
-    showToast(error.message);
-  }
-});
-
-function forgetRememberedUsername(username) {
-  try {
-    const savedUsernames = getRememberedUsernames().filter(
-      saved => saved.toLowerCase() !== username.toLowerCase()
-    );
-    window.localStorage.setItem(
-      REMEMBERED_USERS_KEY, JSON.stringify(savedUsernames)
-    );
-  } catch (error) {
-    showToast('Не удалось очистить подсказку имени аккаунта в браузере.');
-  }
-}
-
-elements['logout-button'].addEventListener('click', async () => {
-  elements['logout-button'].disabled = true;
-  document.querySelector('.sidebar-account').open = false;
-  try {
-    await requestJson('/api/auth/logout', {method: 'POST'});
-    authenticated = false;
-    clearAccountData();
-    elements['account-name'].textContent = '';
-    elements['auth-password'].value = '';
-    showAuthScreen();
-    setAuthMode('login');
-  } catch (error) {
-    showToast(error.message);
+    message.textContent = error.message;
   } finally {
-    elements['logout-button'].disabled = false;
+    submit.disabled = false;
   }
-});
-
-refreshRememberedUsernames();
-requestJson('/api/auth/me')
-  .then(result => enterApplication(result.user))
-  .catch(error => {
-    if (error.status === 401) {
-      showAuthScreen();
-      return;
-    }
-    showAuthScreen('Не удалось подключиться к локальному backend.');
-  });
+};

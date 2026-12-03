@@ -27,7 +27,7 @@
         <button id="login-mode" class="auth-mode active" type="button" aria-pressed="true">Войти</button>
         <button id="register-mode" class="auth-mode" type="button" aria-pressed="false">Создать аккаунт</button>
       </div>
-      <form id="auth-form">
+      <form id="auth-form" method="post" action="#" onsubmit="event.preventDefault(); if (window.submitToxiScopeAuth) window.submitToxiScopeAuth(event); return false">
         <label for="auth-username">Имя пользователя</label>
         <input id="auth-username" name="username" type="text" minlength="3" maxlength="32"
                list="remembered-accounts" pattern="[A-Za-z0-9_\-]{3,32}"
@@ -207,7 +207,12 @@
             <button id="manual-text-submit" class="primary-button" type="submit">
               Анализировать вставленный текст
             </button>
+            <button id="voice-input-button" class="secondary-button voice-input-button" type="button" aria-pressed="false">
+              <span aria-hidden="true">🎙</span>
+              <span id="voice-input-label">Голосовой ввод</span>
+            </button>
             <span id="manual-text-status" role="status" aria-live="polite"></span>
+            <span id="voice-input-status" class="voice-input-status" role="status" aria-live="polite"></span>
           </div>
         </form>
         <div class="upload-divider"><span>или загрузите файл</span></div>
@@ -513,6 +518,99 @@
     </main>
   </div>
   <div id="toast" class="toast" role="alert"></div>
-  <script src="/app.js" defer></script>
+  <script src="/app.js?v=20261203-authfix" defer></script>
+  <script>
+  (function () {
+    var form = document.getElementById('auth-form');
+    var registerMode = document.getElementById('register-mode');
+    var loginMode = document.getElementById('login-mode');
+    var submit = document.getElementById('auth-submit');
+    var username = document.getElementById('auth-username');
+    var password = document.getElementById('auth-password');
+    var message = document.getElementById('auth-message');
+    if (registerMode) registerMode.addEventListener('click', function () {
+      registerMode.setAttribute('aria-pressed', 'true');
+      loginMode.setAttribute('aria-pressed', 'false');
+      document.getElementById('auth-title').textContent = 'Создайте аккаунт';
+      document.getElementById('auth-description').textContent = 'Придумайте имя пользователя и пароль для личного пространства.';
+      submit.textContent = 'Создать аккаунт';
+      password.autocomplete = 'new-password';
+      document.getElementById('password-hint').classList.remove('hidden');
+    });
+    if (loginMode) loginMode.addEventListener('click', function () {
+      loginMode.setAttribute('aria-pressed', 'true');
+      registerMode.setAttribute('aria-pressed', 'false');
+      document.getElementById('auth-title').textContent = 'Войдите в ToxiScope';
+      document.getElementById('auth-description').textContent = 'Ваши анализы доступны только после входа в аккаунт.';
+      submit.textContent = 'Войти';
+      password.autocomplete = 'current-password';
+      document.getElementById('password-hint').classList.add('hidden');
+    });
+    if (form) form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      submit.disabled = true;
+      message.textContent = '';
+      var isRegister = registerMode && registerMode.getAttribute('aria-pressed') === 'true';
+      try {
+        var response = await fetch('/api/auth/' + (isRegister ? 'register' : 'login'), {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({username: username.value, password: password.value})
+        });
+        var data = await response.json().catch(function () { return {}; });
+        if (!response.ok) throw new Error(data.detail || 'Ошибка сервера');
+        var appShell = document.getElementById('app-shell');
+        var authScreen = document.getElementById('auth-screen');
+        var accountName = document.getElementById('account-name');
+        var accountAvatar = document.getElementById('account-avatar');
+        if (authScreen) authScreen.classList.add('hidden');
+        if (appShell) appShell.classList.remove('hidden');
+        if (accountName && data.user) accountName.textContent = data.user.username;
+        if (accountAvatar && data.user) accountAvatar.textContent = data.user.username.slice(0, 1).toUpperCase();
+        window.location.hash = 'overview';
+      } catch (error) {
+        message.textContent = error.message;
+        submit.disabled = false;
+      }
+    }, true);
+
+    var views = document.querySelectorAll('[data-workspace-view]');
+    var navLinks = document.querySelectorAll('.nav-item[data-section]');
+    function switchWorkspaceView(sectionId) {
+      var link = Array.prototype.find.call(navLinks, function (item) {
+        return item.getAttribute('data-section') === sectionId;
+      });
+      if (!link || link.getAttribute('aria-disabled') === 'true') return;
+      Array.prototype.forEach.call(views, function (view) {
+        var active = view.getAttribute('data-workspace-view') === sectionId;
+        view.classList.toggle('view-hidden', !active);
+        view.setAttribute('aria-hidden', String(!active));
+      });
+      Array.prototype.forEach.call(navLinks, function (item) {
+        var active = item.getAttribute('data-section') === sectionId;
+        item.classList.toggle('active', active);
+        if (active) item.setAttribute('aria-current', 'location');
+        else item.removeAttribute('aria-current');
+      });
+      var breadcrumb = document.getElementById('breadcrumb-section');
+      var label = link.querySelector('.nav-label');
+      if (breadcrumb && label) breadcrumb.textContent = label.textContent.trim();
+      if (window.location.hash !== '#' + sectionId) window.location.hash = sectionId;
+    }
+    Array.prototype.forEach.call(navLinks, function (link) {
+      link.addEventListener('click', function (event) {
+        event.preventDefault();
+        switchWorkspaceView(link.getAttribute('data-section'));
+      }, true);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-overview-section]'), function (link) {
+      link.addEventListener('click', function (event) {
+        event.preventDefault();
+        switchWorkspaceView(link.getAttribute('data-overview-section'));
+      }, true);
+    });
+  })();
+  </script>
 </body>
 </html>

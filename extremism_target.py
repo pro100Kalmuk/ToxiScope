@@ -59,10 +59,19 @@ def assess_author_stance(text):
         raise ValueError('Для анализа позиции нужен непустой текст.')
     folded = text.casefold()
 
+    quotation_patterns = (
+        r'[«"“]|(?:по\s+словам|цитата|цитирует|цитиру[ея]т|сообщает\s+со\s+ссылкой|'
+        r'журналист|новостн|исследовател|анализир|в\s+статье|в\s+отч[её]те|материал\s+сообщ)',
+    )
+    quote_detected = bool(
+        re.search(r'[«»"“”]|(?:по\s+словам|цитата|цитирует|цитиру[ея]т)', folded)
+    )
+
     negation_patterns = (
-        r'\bне\s+(?:поддерж|одобр|оправдыв|призыв|разделя|продвига)\w*',
+        r'(?:я\s+)?не\s+(?:поддерж|одобр|оправдыв|призыв|разделя|продвига)\w*',
         r'никогда\s+не\s+(?:поддерж|одобр|оправдыв)\w*',
         r'не\s+является\s+поддерж\w*',
+        r'отказываюсь\s+(?:поддерживать|одобрять|присоединяться)',
     )
     oppose_patterns = (
         r'\b(?:осужда|критику|выступа[её]т\s+против|бор[её]тся\s+против|'
@@ -75,7 +84,7 @@ def assess_author_stance(text):
         r'в\s+статье|в\s+отч[её]те|по\s+словам|материал\s+сообщ)',
     )
     promote_patterns = (
-        r'\b(?:поддержива|одобр|оправдыв|призыва|продвига|романтизир|'
+        r'\b(?:я\s+)?(?:поддержива|одобр|оправдыв|призыва|продвига|романтизир|'
         r'нормализ|вербу|вступайт|присоедин|убежда|считает\s+допустим)\w*',
         r'\b(?:надо|нужно|следует)\s+(?:поддерж|присоедин|вступ)\w*',
     )
@@ -85,20 +94,30 @@ def assess_author_stance(text):
 
     if has_match(negation_patterns):
         label = 'opposes_or_defends'
+        evidence = 'выражено отрицание или отказ от поддержки'
     elif has_match(oppose_patterns):
         label = 'opposes_or_defends'
+        evidence = 'найдены маркеры осуждения или защиты'
+    elif quote_detected:
+        label = 'reports_or_quotes'
+        evidence = 'найдена цитата или ссылка на чужое высказывание'
     elif has_match(report_patterns):
         label = 'reports_or_quotes'
+        evidence = 'текст сообщает о чужом высказывании или материале'
     elif has_match(promote_patterns):
         label = 'promotes'
+        evidence = 'найдены маркеры прямой поддержки или одобрения'
     else:
         label = 'neutral_or_mixed'
+        evidence = 'однозначных маркеров позиции автора не найдено'
 
     return {
         'label': label,
         'label_ru': STANCE_LABEL_RU[label],
         'human_review_required': True,
         'rule_based': True,
+        'quote_detected': quote_detected,
+        'evidence': evidence,
         'disclaimer': (
             'Сигнал позиции автора является эвристикой и не заменяет '
             'контекстный или экспертный анализ.'
@@ -138,9 +157,14 @@ def assess_review_lexicon(text, lexicon_path=None):
     has_topic = bool(matches['topic'])
     has_endorsement = bool(matches['endorsement'])
     has_context = bool(matches['context'])
+    stance = assess_author_stance(text)
+    direct_promotion = stance['label'] == 'promotes'
     return {
         'candidate_signal': (
-            has_topic and has_endorsement and not has_context
+            has_topic
+            and has_endorsement
+            and not has_context
+            and direct_promotion
         ),
         'topic_matches': matches['topic'],
         'endorsement_matches': matches['endorsement'],
